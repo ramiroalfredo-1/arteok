@@ -47,6 +47,7 @@
     els.btnCloseCreateShareModal = document.getElementById('btnCloseCreateShareModal');
     els.btnCancelCreateShareModal = document.getElementById('btnCancelCreateShareModal');
     els.shareWorkshopInput = document.getElementById('shareWorkshopInput');
+    els.shareWorkshopWhatsappInput = document.getElementById('shareWorkshopWhatsappInput');
     els.shareClientInput = document.getElementById('shareClientInput');
     els.shareJobSkuInput = document.getElementById('shareJobSkuInput');
     els.shareFinishInput = document.getElementById('shareFinishInput');
@@ -98,9 +99,13 @@
     els.btnToggleBleed = document.getElementById('btnToggleBleed');
 
     els.metaWorkshop = document.getElementById('metaWorkshop');
+    els.metaWorkshopWhatsapp = document.getElementById('metaWorkshopWhatsapp');
     els.metaClient = document.getElementById('metaClient');
     els.metaJobSku = document.getElementById('metaJobSku');
     els.metaFinish = document.getElementById('metaFinish');
+    els.saveStatusBadge = document.getElementById('saveStatusBadge');
+    els.inspectorDock = document.getElementById('inspectorDock');
+    els.btnWhatsAppLabel = document.getElementById('btnWhatsAppLabel');
 
     els.filterTabs = document.querySelectorAll('.filter-tab');
     els.filterCountAll = document.getElementById('filterCountAll');
@@ -293,6 +298,7 @@
       selectedPinId: stillHasPin ? prevSelectedPinId : (activeVer && activeVer.pins[0] ? activeVer.pins[0].id : null),
       meta: {
         workshop: proj.workshop || '',
+        workshopWhatsapp: proj.workshop_whatsapp || '',
         client: proj.client || '',
         jobSku: proj.job_sku || '',
         finish: proj.finish || ''
@@ -337,9 +343,13 @@
     els.btnUnlockVersion.hidden = isCliente;
 
     els.metaWorkshop.readOnly = isCliente;
+    els.metaWorkshopWhatsapp.readOnly = isCliente;
     els.metaClient.readOnly = isCliente;
     els.metaJobSku.readOnly = isCliente;
     els.metaFinish.readOnly = isCliente;
+    if (isDemo) {
+      els.saveStatusBadge.hidden = true;
+    }
 
     els.dockHonestNote.textContent = isDemo
       ? 'Modo demo local en este navegador. Crea un pedido compartible para enviar enlaces reales.'
@@ -365,10 +375,34 @@
     els.sampleSelect.value = state.activeSampleId || '';
   }
 
+  function setSaveStatus(status) {
+    if (appMode === 'demo' || !els.saveStatusBadge) {
+      if (els.saveStatusBadge) els.saveStatusBadge.hidden = true;
+      return;
+    }
+    if (!status) {
+      els.saveStatusBadge.hidden = true;
+      els.saveStatusBadge.textContent = '';
+      return;
+    }
+    els.saveStatusBadge.hidden = false;
+    if (status === 'saving') {
+      els.saveStatusBadge.className = 'save-status-badge is-saving';
+      els.saveStatusBadge.textContent = 'Guardando…';
+    } else if (status === 'saved') {
+      els.saveStatusBadge.className = 'save-status-badge is-saved';
+      els.saveStatusBadge.textContent = appMode === 'cliente' ? 'Guardado en el taller ✓' : 'Guardado ✓';
+    } else if (status === 'error') {
+      els.saveStatusBadge.className = 'save-status-badge is-error';
+      els.saveStatusBadge.textContent = 'Error al guardar';
+    }
+  }
+
   function renderMeta() {
     var sku = state.meta.jobSku || 'Sin SKU';
     els.topbarSkuBadge.textContent = sku;
     els.metaWorkshop.value = state.meta.workshop || '';
+    els.metaWorkshopWhatsapp.value = state.meta.workshopWhatsapp || '';
     els.metaClient.value = state.meta.client || '';
     els.metaJobSku.value = state.meta.jobSku || '';
     els.metaFinish.value = state.meta.finish || '';
@@ -585,7 +619,11 @@
       renderPins();
       renderApprovalAndOutputs();
       if (appMode !== 'demo' && activeToken) {
-        Api.updatePin(activeToken, pin.id, { category: sel.value }).catch(function (err) {
+        setSaveStatus('saving');
+        Api.updatePin(activeToken, pin.id, { category: sel.value }).then(function () {
+          setSaveStatus('saved');
+        }).catch(function (err) {
+          setSaveStatus('error');
           showFeedback(err.message, 'error');
         });
       }
@@ -624,10 +662,14 @@
       }
       renderApprovalAndOutputs();
       if (appMode !== 'demo' && activeToken) {
+        setSaveStatus('saving');
         clearTimeout(commentSaveTimers[pin.id]);
         var nextText = textarea.value;
         commentSaveTimers[pin.id] = setTimeout(function () {
-          Api.updatePin(activeToken, pin.id, { comment: nextText }).catch(function (err) {
+          Api.updatePin(activeToken, pin.id, { comment: nextText }).then(function () {
+            setSaveStatus('saved');
+          }).catch(function (err) {
+            setSaveStatus('error');
             showFeedback(err.message, 'error');
           });
         }, 450);
@@ -755,10 +797,36 @@
     var ver = Engine.getActiveVersion(state);
     var isApproved = Boolean(ver && ver.approved && ver.approval);
     var hasImage = Boolean(ver && ver.imageDataUrl);
+    var counts = Engine.getPinCounts(ver);
+    var clientHasPending = appMode === 'cliente' && !isApproved && counts.pending > 0;
 
     els.dockUnapprovedBox.hidden = isApproved;
     els.approvedSummaryBox.hidden = !isApproved;
     els.btnOpenApproveModal.disabled = !hasImage;
+
+    if (els.inspectorDock) {
+      els.inspectorDock.classList.toggle('is-client-review-priority', clientHasPending);
+    }
+
+    if (clientHasPending) {
+      els.btnOpenApproveModal.className = 'btn btn-secondary btn-block btn-approve-cta';
+      els.btnWhatsApp.className = 'btn btn-dark btn-whatsapp-primary';
+      els.btnWhatsAppLabel.textContent = 'Enviar observaciones por WhatsApp';
+    } else {
+      els.btnOpenApproveModal.className = 'btn btn-dark btn-block btn-approve-cta';
+      els.btnWhatsApp.className = 'btn btn-whatsapp-secondary';
+      if (appMode === 'taller') {
+        if (isApproved) {
+          els.btnWhatsAppLabel.textContent = 'Enviar constancia por WhatsApp';
+        } else if (ver && ver.versionNumber > 1) {
+          els.btnWhatsAppLabel.textContent = 'Avisar ' + ver.label + ' por WhatsApp';
+        } else {
+          els.btnWhatsAppLabel.textContent = 'Enviar al cliente por WhatsApp';
+        }
+      } else {
+        els.btnWhatsAppLabel.textContent = 'Enviar por WhatsApp';
+      }
+    }
 
     if (isApproved) {
       els.approvedByText.textContent = 'Aprobado por ' + ver.approval.approverName;
@@ -790,7 +858,14 @@
   }
 
   function buildContextualWhatsAppUrl() {
-    return 'https://wa.me/?text=' + encodeURIComponent(buildContextualWhatsAppText());
+    var text = encodeURIComponent(buildContextualWhatsAppText());
+    if (appMode === 'cliente' && state && state.meta && state.meta.workshopWhatsapp) {
+      var digits = String(state.meta.workshopWhatsapp).replace(/[^0-9]/g, '');
+      if (digits.length >= 7) {
+        return 'https://wa.me/' + digits + '?text=' + text;
+      }
+    }
+    return 'https://wa.me/?text=' + text;
   }
 
   function populatePrintCertificate(ver) {
@@ -875,11 +950,14 @@
     renderApprovalAndOutputs();
 
     if (appMode !== 'demo' && activeToken) {
+      setSaveStatus('saving');
       var apiStatus = nextStatus === 'fixed' ? 'resolved' : 'open';
       Api.updatePin(activeToken, pinId, { status: apiStatus }).then(function (payload) {
         applyServerPayload(payload, true);
+        setSaveStatus('saved');
         renderAll();
       }).catch(function (err) {
+        setSaveStatus('error');
         showFeedback(err.message, 'error');
       });
     }
@@ -889,10 +967,13 @@
     if (appMode !== 'demo' && activeToken) {
       if (isBusy) return;
       isBusy = true;
+      setSaveStatus('saving');
       Api.deletePin(activeToken, pinId).then(function (payload) {
         applyServerPayload(payload, true);
+        setSaveStatus('saved');
         renderAll();
       }).catch(function (err) {
+        setSaveStatus('error');
         showFeedback(err.message, 'error');
       }).finally(function () {
         isBusy = false;
@@ -913,6 +994,7 @@
   function openCreateShareModal() {
     els.createShareError.hidden = true;
     els.shareWorkshopInput.value = (state && state.meta && state.meta.workshop) || '';
+    els.shareWorkshopWhatsappInput.value = (state && state.meta && state.meta.workshopWhatsapp) || '';
     els.shareClientInput.value = (state && state.meta && state.meta.client) || '';
     els.shareJobSkuInput.value = (state && state.meta && state.meta.jobSku) || '';
     els.shareFinishInput.value = (state && state.meta && state.meta.finish) || '';
@@ -1133,6 +1215,7 @@
       Api.createProject({
         file: shareCreateFile,
         workshop: Engine.sanitizeText(els.shareWorkshopInput.value, 120),
+        workshopWhatsapp: Engine.sanitizeText(els.shareWorkshopWhatsappInput.value, 24),
         client: Engine.sanitizeText(els.shareClientInput.value, 120),
         jobSku: Engine.sanitizeText(els.shareJobSkuInput.value, 120),
         finish: Engine.sanitizeText(els.shareFinishInput.value, 120)
@@ -1254,6 +1337,7 @@
       if (appMode !== 'demo' && activeToken) {
         if (!ver.serverId || isBusy) return;
         isBusy = true;
+        setSaveStatus('saving');
         Api.createPin(activeToken, ver.serverId, {
           xPct: xPct,
           yPct: yPct,
@@ -1266,6 +1350,7 @@
           }
           pinFilter = 'all';
           showFeedback('', 'info');
+          setSaveStatus('saved');
           renderAll(true);
           if (window.innerWidth < 960) {
             els.workbench.setAttribute('data-active-mobile-tab', 'pins');
@@ -1274,6 +1359,7 @@
             }
           }
         }).catch(function (err) {
+          setSaveStatus('error');
           showFeedback(err.message, 'error');
         }).finally(function () {
           isBusy = false;
@@ -1306,28 +1392,38 @@
     });
 
     [
-      { el: els.metaWorkshop, key: 'workshop', apiKey: 'workshop' },
-      { el: els.metaClient, key: 'client', apiKey: 'client' },
-      { el: els.metaJobSku, key: 'jobSku', apiKey: 'job_sku' },
-      { el: els.metaFinish, key: 'finish', apiKey: 'finish' }
+      { el: els.metaWorkshop, key: 'workshop', apiKey: 'workshop', max: 120 },
+      { el: els.metaWorkshopWhatsapp, key: 'workshopWhatsapp', apiKey: 'workshop_whatsapp', max: 24 },
+      { el: els.metaClient, key: 'client', apiKey: 'client', max: 120 },
+      { el: els.metaJobSku, key: 'jobSku', apiKey: 'job_sku', max: 120 },
+      { el: els.metaFinish, key: 'finish', apiKey: 'finish', max: 120 }
     ].forEach(function (item) {
       item.el.addEventListener('input', function () {
         if (appMode === 'cliente') return;
-        state.meta[item.key] = Engine.sanitizeText(item.el.value, 120);
+        state.meta[item.key] = Engine.sanitizeText(item.el.value, item.max);
         saveToStorage();
         els.topbarSkuBadge.textContent = state.meta.jobSku || 'Sin SKU';
         if (appMode === 'taller') {
           var titleParts = [state.meta.jobSku || 'Pedido'];
           if (state.meta.client) titleParts.push(state.meta.client);
           els.topbarOrderTitle.textContent = titleParts.join(' · ');
+          setSaveStatus('saving');
           clearTimeout(metaSaveTimer);
           metaSaveTimer = setTimeout(function () {
             Api.updateProject(activeToken, {
               workshop: state.meta.workshop,
+              workshop_whatsapp: state.meta.workshopWhatsapp,
               client: state.meta.client,
               job_sku: state.meta.jobSku,
               finish: state.meta.finish
+            }).then(function (payload) {
+              if (payload && payload.project) {
+                state.meta.workshopWhatsapp = payload.project.workshop_whatsapp || '';
+              }
+              setSaveStatus('saved');
+              renderApprovalAndOutputs();
             }).catch(function (err) {
+              setSaveStatus('error');
               showFeedback(err.message, 'error');
             });
           }, 500);
