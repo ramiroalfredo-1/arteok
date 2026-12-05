@@ -1265,6 +1265,68 @@ body {
   gap: 6px;
 }
 
+.dock-whatsapp-row .btn:first-child {
+  flex: 1;
+}
+
+.inspector-dock.is-client-review-priority .dock-whatsapp-row {
+  order: 1;
+}
+
+.inspector-dock.is-client-review-priority #dockUnapprovedBox,
+.inspector-dock.is-client-review-priority #approvedSummaryBox {
+  order: 2;
+}
+
+.inspector-dock.is-client-review-priority .dock-honest-note {
+  order: 3;
+}
+
+.btn-whatsapp-primary {
+  background: var(--ink-primary);
+  color: #ffffff;
+  border-color: var(--ink-primary);
+}
+
+.btn-whatsapp-primary:hover:not(:disabled) {
+  background: #1f2937;
+}
+
+.btn-whatsapp-primary .wa-icon {
+  color: #22c55e;
+}
+
+.inspector-title-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.save-status-badge {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.save-status-badge.is-saving {
+  background: #f3f4f6;
+  color: var(--ink-secondary);
+}
+
+.save-status-badge.is-saved {
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.save-status-badge.is-error {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
 .dock-honest-note {
   margin: 0;
   font-size: 0.72rem;

@@ -55,6 +55,7 @@
     var form = new FormData();
     form.append('file', params.file);
     form.append('workshop', params.workshop || '');
+    form.append('workshop_whatsapp', params.workshopWhatsapp || '');
     form.append('client', params.client || '');
     form.append('job_sku', params.jobSku || '');
     form.append('finish', params.finish || '');
