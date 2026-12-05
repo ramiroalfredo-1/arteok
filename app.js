@@ -7,8 +7,9 @@
   var ZOOM_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
   var state = null;
-  var zoomScale = null; // null = Ajustar al lienzo
+  var zoomScale = null;
   var showBleedGuide = false;
+  var pinFilter = 'all';
   var els = {};
 
   function cacheElements() {
@@ -20,6 +21,17 @@
     els.btnResetSession = document.getElementById('btnResetSession');
     els.btnMoreMenu = document.getElementById('btnMoreMenu');
     els.moreMenuDropdown = document.getElementById('moreMenuDropdown');
+
+    els.topbarCenter = document.querySelector('.topbar-center');
+    els.versionSegmented = document.querySelector('.version-segmented');
+    els.mobileVersionMount = document.getElementById('mobileVersionMount');
+
+    els.btnToggleOrderPopover = document.getElementById('btnToggleOrderPopover');
+    els.btnCloseOrderPopover = document.getElementById('btnCloseOrderPopover');
+    els.orderPopover = document.getElementById('orderPopover');
+    els.mobileOrderMount = document.getElementById('mobileOrderMount');
+    els.metaGrid = els.orderPopover.querySelector('.meta-grid');
+    els.topbarSkuBadge = document.getElementById('topbarSkuBadge');
 
     els.workbench = document.querySelector('.workbench');
     els.mobileTabs = document.querySelectorAll('.mobile-tab');
@@ -42,25 +54,15 @@
     els.zoomLabel = document.getElementById('zoomLabel');
     els.btnToggleBleed = document.getElementById('btnToggleBleed');
 
-    els.orderSummarySku = document.getElementById('orderSummarySku');
-    els.orderSummarySub = document.getElementById('orderSummarySub');
-    els.btnToggleMeta = document.getElementById('btnToggleMeta');
-    els.metaFormDrawer = document.getElementById('metaFormDrawer');
     els.metaWorkshop = document.getElementById('metaWorkshop');
     els.metaClient = document.getElementById('metaClient');
     els.metaJobSku = document.getElementById('metaJobSku');
     els.metaFinish = document.getElementById('metaFinish');
 
-    els.countPending = document.getElementById('countPending');
-    els.countFixed = document.getElementById('countFixed');
-    els.pinEditorBox = document.getElementById('pinEditorBox');
-    els.editorPinTitle = document.getElementById('editorPinTitle');
-    els.editorPinCoords = document.getElementById('editorPinCoords');
-    els.btnPinPending = document.getElementById('btnPinPending');
-    els.btnPinFixed = document.getElementById('btnPinFixed');
-    els.pinCategorySelect = document.getElementById('pinCategorySelect');
-    els.pinCommentInput = document.getElementById('pinCommentInput');
-    els.btnDeletePin = document.getElementById('btnDeletePin');
+    els.filterTabs = document.querySelectorAll('.filter-tab');
+    els.filterCountAll = document.getElementById('filterCountAll');
+    els.filterCountPending = document.getElementById('filterCountPending');
+    els.filterCountFixed = document.getElementById('filterCountFixed');
     els.pinList = document.getElementById('pinList');
     els.pinListEmpty = document.getElementById('pinListEmpty');
 
@@ -70,6 +72,7 @@
     els.approvedDateText = document.getElementById('approvedDateText');
     els.approvedByText = document.getElementById('approvedByText');
     els.approvedHashText = document.getElementById('approvedHashText');
+    els.btnCopyHash = document.getElementById('btnCopyHash');
     els.btnPrintCert = document.getElementById('btnPrintCert');
     els.btnUnlockVersion = document.getElementById('btnUnlockVersion');
 
@@ -102,6 +105,27 @@
     els.certPinList = document.getElementById('certPinList');
   }
 
+  function syncResponsiveMounts() {
+    var isMobile = window.innerWidth < 960;
+    if (isMobile) {
+      if (els.versionSegmented.parentElement !== els.mobileVersionMount) {
+        els.mobileVersionMount.appendChild(els.versionSegmented);
+      }
+      if (els.metaGrid.parentElement !== els.mobileOrderMount) {
+        els.mobileOrderMount.appendChild(els.metaGrid);
+      }
+      els.orderPopover.hidden = true;
+      els.btnToggleOrderPopover.setAttribute('aria-expanded', 'false');
+    } else {
+      if (els.versionSegmented.parentElement !== els.topbarCenter) {
+        els.topbarCenter.appendChild(els.versionSegmented);
+      }
+      if (els.metaGrid.parentElement !== els.orderPopover) {
+        els.orderPopover.appendChild(els.metaGrid);
+      }
+    }
+  }
+
   function showFeedback(message, type) {
     if (!message) {
       els.feedbackBanner.hidden = true;
@@ -130,21 +154,11 @@
     }
   }
 
-  function populateCategories() {
-    els.pinCategorySelect.textContent = '';
-    Engine.PIN_CATEGORIES.forEach(function (cat) {
-      var opt = document.createElement('option');
-      opt.value = cat;
-      opt.textContent = cat;
-      els.pinCategorySelect.appendChild(opt);
-    });
-  }
-
   function populateSampleSelect() {
     els.sampleSelect.textContent = '';
     var customOpt = document.createElement('option');
     customOpt.value = '';
-    customOpt.textContent = 'Arte propio / personalizado';
+    customOpt.textContent = 'Arte personalizado';
     els.sampleSelect.appendChild(customOpt);
 
     Samples.SAMPLES.forEach(function (sample) {
@@ -160,12 +174,8 @@
   }
 
   function renderMeta() {
-    var sku = state.meta.jobSku || 'Trabajo sin código';
-    var client = state.meta.client || 'Cliente por definir';
-    var workshop = state.meta.workshop || 'Taller gráfico';
-    els.orderSummarySku.textContent = sku;
-    els.orderSummarySub.textContent = client + ' · ' + workshop;
-
+    var sku = state.meta.jobSku || 'Sin SKU';
+    els.topbarSkuBadge.textContent = sku;
     els.metaWorkshop.value = state.meta.workshop || '';
     els.metaClient.value = state.meta.client || '';
     els.metaJobSku.value = state.meta.jobSku || '';
@@ -221,7 +231,7 @@
     if (!hasImage) {
       els.artImage.removeAttribute('src');
       els.pinLayer.textContent = '';
-      els.canvasHint.textContent = 'Elige un ejemplo o sube una imagen PNG, JPG o WebP.';
+      els.canvasHint.textContent = 'Elige un arte arriba';
       els.imageMetaInfo.textContent = '';
       return;
     }
@@ -231,24 +241,23 @@
     }
     applyZoom();
     els.imageMetaInfo.textContent = ver.imageName ? ver.imageName : 'Imagen local';
-    els.canvasHint.textContent = isApproved
-      ? 'Versión aprobada y bloqueada contra ediciones.'
-      : 'Haz clic sobre cualquier punto del arte para colocar un pin.';
+    els.canvasHint.textContent = isApproved ? 'Versión bloqueada' : 'Clic en el arte para anotar';
 
     els.pinLayer.textContent = '';
     ver.pins.forEach(function (pin) {
+      var wrap = document.createElement('div');
+      wrap.className = 'art-pin-wrap';
+      wrap.style.left = pin.xPct + '%';
+      wrap.style.top = pin.yPct + '%';
+
       var pinBtn = document.createElement('button');
       pinBtn.type = 'button';
       pinBtn.className = 'art-pin' +
         (pin.status === 'fixed' ? ' is-fixed' : '') +
         (pin.id === state.selectedPinId ? ' is-selected' : '');
-      pinBtn.style.left = pin.xPct + '%';
-      pinBtn.style.top = pin.yPct + '%';
-
       var numSpan = document.createElement('span');
       numSpan.textContent = String(pin.number);
       pinBtn.appendChild(numSpan);
-
       pinBtn.setAttribute('aria-label', 'Pin #' + pin.number + ': ' + (pin.comment || pin.category));
       pinBtn.setAttribute('data-pin-id', pin.id);
       pinBtn.addEventListener('click', function (ev) {
@@ -258,7 +267,21 @@
         renderPins();
         renderCanvasPinsSelection();
       });
-      els.pinLayer.appendChild(pinBtn);
+
+      var tooltip = document.createElement('div');
+      tooltip.className = 'pin-tooltip';
+      var tipHead = document.createElement('span');
+      tipHead.className = 'pin-tooltip-head';
+      tipHead.textContent = '#' + pin.number + ' · ' + pin.category;
+      var tipBody = document.createElement('span');
+      tipBody.className = 'pin-tooltip-body';
+      tipBody.textContent = pin.comment || '(Sin comentario)';
+      tooltip.appendChild(tipHead);
+      tooltip.appendChild(tipBody);
+
+      wrap.appendChild(pinBtn);
+      wrap.appendChild(tooltip);
+      els.pinLayer.appendChild(wrap);
     });
   }
 
@@ -270,95 +293,263 @@
     }
   }
 
-  function renderPins() {
+  function createSvgIcon(pathD, size) {
+    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('width', String(size || 14));
+    svg.setAttribute('height', String(size || 14));
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('aria-hidden', 'true');
+    var p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', pathD);
+    svg.appendChild(p);
+    return svg;
+  }
+
+  function buildInlineEditor(pin, locked) {
+    var box = document.createElement('div');
+    box.className = 'pin-inline-editor';
+
+    var controlsRow = document.createElement('div');
+    controlsRow.className = 'pin-inline-controls';
+
+    // Pendiente / Corregido switch
+    var statusSwitch = document.createElement('div');
+    statusSwitch.className = 'pin-status-switch';
+    statusSwitch.setAttribute('role', 'group');
+    statusSwitch.setAttribute('aria-label', 'Estado del pin');
+
+    var btnPending = document.createElement('button');
+    btnPending.type = 'button';
+    btnPending.className = 'status-switch-btn' + (pin.status === 'pending' ? ' is-active' : '');
+    btnPending.setAttribute('data-status', 'pending');
+    btnPending.textContent = 'Pendiente';
+    btnPending.disabled = locked;
+    btnPending.addEventListener('click', function () {
+      state = Engine.updatePin(state, pin.id, { status: 'pending' }).state;
+      saveToStorage();
+      renderCanvas();
+      renderPins();
+      renderApprovalAndOutputs();
+    });
+
+    var btnFixed = document.createElement('button');
+    btnFixed.type = 'button';
+    btnFixed.className = 'status-switch-btn' + (pin.status === 'fixed' ? ' is-active' : '');
+    btnFixed.setAttribute('data-status', 'fixed');
+    btnFixed.textContent = 'Corregido';
+    btnFixed.disabled = locked;
+    btnFixed.addEventListener('click', function () {
+      state = Engine.updatePin(state, pin.id, { status: 'fixed' }).state;
+      saveToStorage();
+      renderCanvas();
+      renderPins();
+      renderApprovalAndOutputs();
+    });
+
+    statusSwitch.appendChild(btnPending);
+    statusSwitch.appendChild(btnFixed);
+
+    // Delete button
+    var btnDel = document.createElement('button');
+    btnDel.type = 'button';
+    btnDel.className = 'btn-icon-subtle';
+    btnDel.title = 'Eliminar pin';
+    btnDel.setAttribute('aria-label', 'Eliminar pin');
+    btnDel.disabled = locked;
+    btnDel.appendChild(createSvgIcon('M3 6h18M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6', 14));
+    btnDel.addEventListener('click', function () {
+      var res = Engine.deletePin(state, pin.id);
+      if (res.error) {
+        showFeedback(res.error, 'error');
+        return;
+      }
+      state = res.state;
+      saveToStorage();
+      renderAll();
+    });
+
+    controlsRow.appendChild(statusSwitch);
+    controlsRow.appendChild(btnDel);
+
+    // Custom category select + coords
+    var metaRow = document.createElement('div');
+    metaRow.className = 'pin-inline-meta-row';
+
+    var selWrap = document.createElement('div');
+    selWrap.className = 'select-wrap';
+    var sel = document.createElement('select');
+    sel.className = 'custom-select';
+    sel.setAttribute('aria-label', 'Categoría del pin');
+    sel.disabled = locked;
+    Engine.PIN_CATEGORIES.forEach(function (cat) {
+      var opt = document.createElement('option');
+      opt.value = cat;
+      opt.textContent = cat;
+      sel.appendChild(opt);
+    });
+    sel.value = pin.category;
+    sel.addEventListener('change', function () {
+      state = Engine.updatePin(state, pin.id, { category: sel.value }).state;
+      saveToStorage();
+      renderCanvas();
+      renderPins();
+      renderApprovalAndOutputs();
+    });
+    var chev = createSvgIcon('M6 9l6 6 6-6', 13);
+    chev.classList.add('select-chevron');
+    selWrap.appendChild(sel);
+    selWrap.appendChild(chev);
+
+    var coords = document.createElement('span');
+    coords.className = 'mono-meta';
+    coords.textContent = pin.xPct + '%, ' + pin.yPct + '%';
+
+    metaRow.appendChild(selWrap);
+    metaRow.appendChild(coords);
+
+    // Comment textarea (no resize handle)
+    var textarea = document.createElement('textarea');
+    textarea.className = 'pin-textarea';
+    textarea.rows = 2;
+    textarea.maxLength = 400;
+    textarea.placeholder = 'Describe qué corregir o confirmar...';
+    textarea.value = pin.comment || '';
+    textarea.disabled = locked;
+    textarea.setAttribute('aria-label', 'Comentario del pin #' + pin.number);
+    textarea.addEventListener('input', function () {
+      state = Engine.updatePin(state, pin.id, { comment: textarea.value }).state;
+      saveToStorage();
+      var summaryP = box.parentElement.querySelector('.pin-card-comment');
+      if (summaryP) {
+        summaryP.textContent = textarea.value.trim() || '(Sin comentario todavía)';
+      }
+      var tooltipBody = els.pinLayer.querySelector('[data-pin-id="' + pin.id + '"] ~ .pin-tooltip .pin-tooltip-body');
+      if (tooltipBody) {
+        tooltipBody.textContent = textarea.value.trim() || '(Sin comentario)';
+      }
+      renderApprovalAndOutputs();
+    });
+
+    box.appendChild(controlsRow);
+    box.appendChild(metaRow);
+    box.appendChild(textarea);
+    return box;
+  }
+
+  function renderPins(focusTextarea) {
     var ver = Engine.getActiveVersion(state);
     var counts = Engine.getPinCounts(ver);
-    els.countPending.textContent = counts.pending + (counts.pending === 1 ? ' pendiente' : ' pendientes');
-    els.countFixed.textContent = counts.fixed + (counts.fixed === 1 ? ' corregido' : ' corregidos');
+    els.filterCountAll.textContent = String(counts.total);
+    els.filterCountPending.textContent = String(counts.pending);
+    els.filterCountFixed.textContent = String(counts.fixed);
     els.mobileTabPinCount.textContent = String(counts.total);
 
-    var selectedPin = null;
-    if (ver && state.selectedPinId) {
-      for (var i = 0; i < ver.pins.length; i++) {
-        if (ver.pins[i].id === state.selectedPinId) {
-          selectedPin = ver.pins[i];
-          break;
-        }
-      }
-    }
-
-    if (selectedPin) {
-      els.pinEditorBox.hidden = false;
-      els.editorPinTitle.textContent = 'Pin #' + selectedPin.number;
-      els.editorPinCoords.textContent = selectedPin.xPct + '%, ' + selectedPin.yPct + '%';
-      els.pinCategorySelect.value = selectedPin.category;
-      els.pinCommentInput.value = selectedPin.comment || '';
-
-      els.btnPinPending.classList.toggle('is-active', selectedPin.status === 'pending');
-      els.btnPinFixed.classList.toggle('is-active', selectedPin.status === 'fixed');
-
-      var locked = Boolean(ver.approved);
-      els.pinCategorySelect.disabled = locked;
-      els.pinCommentInput.disabled = locked;
-      els.btnPinPending.disabled = locked;
-      els.btnPinFixed.disabled = locked;
-      els.btnDeletePin.disabled = locked;
-    } else {
-      els.pinEditorBox.hidden = true;
+    for (var f = 0; f < els.filterTabs.length; f++) {
+      var tabFilter = els.filterTabs[f].getAttribute('data-filter');
+      var isAct = tabFilter === pinFilter;
+      els.filterTabs[f].classList.toggle('is-active', isAct);
+      els.filterTabs[f].setAttribute('aria-selected', isAct ? 'true' : 'false');
     }
 
     els.pinList.textContent = '';
-    if (!ver || ver.pins.length === 0) {
+    var pins = ver ? ver.pins.filter(function (p) {
+      if (pinFilter === 'pending') return p.status !== 'fixed';
+      if (pinFilter === 'fixed') return p.status === 'fixed';
+      return true;
+    }) : [];
+
+    if (pins.length === 0) {
       els.pinListEmpty.hidden = false;
       return;
     }
     els.pinListEmpty.hidden = true;
 
-    ver.pins.forEach(function (pin) {
+    var locked = Boolean(ver && ver.approved);
+
+    pins.forEach(function (pin) {
+      var isSelected = pin.id === state.selectedPinId;
       var li = document.createElement('li');
-      var itemBtn = document.createElement('button');
-      itemBtn.type = 'button';
-      itemBtn.className = 'pin-list-item' + (pin.id === state.selectedPinId ? ' is-selected' : '');
-      itemBtn.setAttribute('data-list-pin-id', pin.id);
+      li.className = 'pin-card' + (isSelected ? ' is-selected' : '');
+      li.setAttribute('data-list-pin-id', pin.id);
+
+      var row = document.createElement('div');
+      row.className = 'pin-card-row';
+
+      var sumBtn = document.createElement('button');
+      sumBtn.type = 'button';
+      sumBtn.className = 'pin-card-summary';
 
       var badge = document.createElement('span');
       badge.className = 'pin-badge' + (pin.status === 'fixed' ? ' is-fixed' : '');
       badge.textContent = String(pin.number);
 
-      var body = document.createElement('div');
-      body.className = 'pin-item-body';
+      var main = document.createElement('div');
+      main.className = 'pin-card-main';
 
-      var top = document.createElement('div');
-      top.className = 'pin-item-top';
-
+      var meta = document.createElement('div');
+      meta.className = 'pin-card-meta';
       var catSpan = document.createElement('span');
-      catSpan.className = 'pin-item-cat';
+      catSpan.className = 'pin-card-cat';
       catSpan.textContent = pin.category;
-
       var statusSpan = document.createElement('span');
-      statusSpan.className = 'pin-item-status ' + (pin.status === 'fixed' ? 'is-fixed' : 'is-pending');
+      statusSpan.className = 'pin-card-status ' + (pin.status === 'fixed' ? 'is-fixed' : 'is-pending');
       statusSpan.textContent = pin.status === 'fixed' ? 'Corregido' : 'Pendiente';
-
-      top.appendChild(catSpan);
-      top.appendChild(statusSpan);
+      meta.appendChild(catSpan);
+      meta.appendChild(statusSpan);
 
       var commentP = document.createElement('p');
-      commentP.className = 'pin-item-comment';
+      commentP.className = 'pin-card-comment';
       commentP.textContent = pin.comment || '(Sin comentario todavía)';
 
-      body.appendChild(top);
-      body.appendChild(commentP);
-      itemBtn.appendChild(badge);
-      itemBtn.appendChild(body);
+      main.appendChild(meta);
+      main.appendChild(commentP);
+      sumBtn.appendChild(badge);
+      sumBtn.appendChild(main);
 
-      itemBtn.addEventListener('click', function () {
+      sumBtn.addEventListener('click', function () {
         state.selectedPinId = pin.id;
         saveToStorage();
         renderPins();
         renderCanvasPinsSelection();
       });
 
-      li.appendChild(itemBtn);
+      row.appendChild(sumBtn);
+
+      if (!locked) {
+        var quickBtn = document.createElement('button');
+        quickBtn.type = 'button';
+        quickBtn.className = 'pin-quick-check' + (pin.status === 'fixed' ? ' is-fixed' : '');
+        quickBtn.title = pin.status === 'fixed' ? 'Marcar como pendiente' : 'Marcar como corregido';
+        quickBtn.setAttribute('aria-label', quickBtn.title);
+        quickBtn.appendChild(createSvgIcon('M20 6L9 17l-5-5', 13));
+        quickBtn.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          var nextStatus = pin.status === 'fixed' ? 'pending' : 'fixed';
+          state = Engine.updatePin(state, pin.id, { status: nextStatus }).state;
+          saveToStorage();
+          renderCanvas();
+          renderPins();
+          renderApprovalAndOutputs();
+        });
+        row.appendChild(quickBtn);
+      }
+
+      li.appendChild(row);
+
+      if (isSelected) {
+        var editor = buildInlineEditor(pin, locked);
+        li.appendChild(editor);
+        if (focusTextarea) {
+          setTimeout(function () {
+            var ta = editor.querySelector('.pin-textarea');
+            if (ta) ta.focus();
+          }, 0);
+        }
+      }
+
       els.pinList.appendChild(li);
     });
   }
@@ -410,13 +601,23 @@
     }
   }
 
-  function renderAll() {
+  function renderAll(focusTextarea) {
     renderSampleSelect();
     renderMeta();
     renderVersionTabs();
     renderCanvas();
-    renderPins();
+    renderPins(focusTextarea);
     renderApprovalAndOutputs();
+  }
+
+  function setMoreMenuOpen(open) {
+    els.moreMenuDropdown.hidden = !open;
+    els.btnMoreMenu.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
+  function setOrderPopoverOpen(open) {
+    els.orderPopover.hidden = !open;
+    els.btnToggleOrderPopover.setAttribute('aria-expanded', open ? 'true' : 'false');
   }
 
   function openApprovalModal() {
@@ -446,9 +647,7 @@
   }
 
   function performApproval() {
-    var checklist = getChecklistValues();
-    var approver = els.approverNameInput.value;
-    var res = Engine.approveVersion(state, checklist, approver);
+    var res = Engine.approveVersion(state, getChecklistValues(), els.approverNameInput.value);
     if (res.error) {
       els.modalFeedback.textContent = res.error;
       els.modalFeedback.hidden = false;
@@ -461,13 +660,9 @@
     renderAll();
   }
 
-  function setMoreMenuOpen(open) {
-    els.moreMenuDropdown.hidden = !open;
-    els.btnMoreMenu.setAttribute('aria-expanded', open ? 'true' : 'false');
-  }
-
   function bindEvents() {
-    // Sample dropdown
+    window.addEventListener('resize', syncResponsiveMounts);
+
     els.sampleSelect.addEventListener('change', function () {
       var id = els.sampleSelect.value;
       if (!id) return;
@@ -475,6 +670,7 @@
       if (!sample) return;
       state = sample.buildState();
       zoomScale = null;
+      pinFilter = 'all';
       els.chkText.checked = false;
       els.chkPrices.checked = false;
       els.chkSpecs.checked = false;
@@ -483,9 +679,19 @@
       renderAll();
     });
 
-    // Overflow menu
+    els.btnToggleOrderPopover.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      setMoreMenuOpen(false);
+      setOrderPopoverOpen(els.orderPopover.hidden);
+    });
+
+    els.btnCloseOrderPopover.addEventListener('click', function () {
+      setOrderPopoverOpen(false);
+    });
+
     els.btnMoreMenu.addEventListener('click', function (ev) {
       ev.stopPropagation();
+      setOrderPopoverOpen(false);
       setMoreMenuOpen(els.moreMenuDropdown.hidden);
     });
 
@@ -493,16 +699,19 @@
       if (!els.moreMenuDropdown.hidden && !els.moreMenuDropdown.contains(ev.target)) {
         setMoreMenuOpen(false);
       }
+      if (!els.orderPopover.hidden && !els.orderPopover.contains(ev.target) && !els.btnToggleOrderPopover.contains(ev.target)) {
+        setOrderPopoverOpen(false);
+      }
     });
 
     document.addEventListener('keydown', function (ev) {
       if (ev.key === 'Escape') {
         setMoreMenuOpen(false);
+        setOrderPopoverOpen(false);
         if (!els.approvalModal.hidden) closeApprovalModal();
       }
     });
 
-    // Mobile tabs
     for (var i = 0; i < els.mobileTabs.length; i++) {
       els.mobileTabs[i].addEventListener('click', function (ev) {
         var tab = ev.currentTarget.getAttribute('data-mobile-tab');
@@ -513,7 +722,13 @@
       });
     }
 
-    // Zoom controls
+    for (var f = 0; f < els.filterTabs.length; f++) {
+      els.filterTabs[f].addEventListener('click', function (ev) {
+        pinFilter = ev.currentTarget.getAttribute('data-filter');
+        renderPins();
+      });
+    }
+
     els.btnZoomIn.addEventListener('click', function () {
       var current = zoomScale === null ? 1 : zoomScale;
       var next = ZOOM_STEPS[ZOOM_STEPS.length - 1];
@@ -551,7 +766,6 @@
       els.btnToggleBleed.setAttribute('aria-pressed', showBleedGuide ? 'true' : 'false');
     });
 
-    // Place pin on image
     els.artImage.addEventListener('click', function (ev) {
       var ver = Engine.getActiveVersion(state);
       if (!ver || !ver.imageDataUrl) return;
@@ -573,10 +787,11 @@
         return;
       }
       state = res.state;
+      pinFilter = 'all';
       saveToStorage();
       showFeedback('', 'info');
       renderCanvas();
-      renderPins();
+      renderPins(true);
       renderApprovalAndOutputs();
       if (window.innerWidth < 960) {
         els.workbench.setAttribute('data-active-mobile-tab', 'pins');
@@ -584,15 +799,6 @@
           els.mobileTabs[j].classList.toggle('is-active', els.mobileTabs[j].getAttribute('data-mobile-tab') === 'pins');
         }
       }
-      els.pinCommentInput.focus();
-    });
-
-    // Order metadata toggle
-    els.btnToggleMeta.addEventListener('click', function () {
-      var isHidden = els.metaFormDrawer.hidden;
-      els.metaFormDrawer.hidden = !isHidden;
-      els.btnToggleMeta.setAttribute('aria-expanded', isHidden ? 'true' : 'false');
-      els.btnToggleMeta.textContent = isHidden ? 'Ocultar datos' : 'Editar datos';
     });
 
     [
@@ -604,62 +810,11 @@
       item.el.addEventListener('input', function () {
         state.meta[item.key] = Engine.sanitizeText(item.el.value, 120);
         saveToStorage();
-        renderMeta();
+        els.topbarSkuBadge.textContent = state.meta.jobSku || 'Sin SKU';
         renderApprovalAndOutputs();
       });
     });
 
-    // Pin editor controls
-    els.btnPinPending.addEventListener('click', function () {
-      if (!state.selectedPinId) return;
-      state = Engine.updatePin(state, state.selectedPinId, { status: 'pending' }).state;
-      saveToStorage();
-      renderCanvas();
-      renderPins();
-      renderApprovalAndOutputs();
-    });
-
-    els.btnPinFixed.addEventListener('click', function () {
-      if (!state.selectedPinId) return;
-      state = Engine.updatePin(state, state.selectedPinId, { status: 'fixed' }).state;
-      saveToStorage();
-      renderCanvas();
-      renderPins();
-      renderApprovalAndOutputs();
-    });
-
-    els.pinCategorySelect.addEventListener('change', function () {
-      if (!state.selectedPinId) return;
-      state = Engine.updatePin(state, state.selectedPinId, { category: els.pinCategorySelect.value }).state;
-      saveToStorage();
-      renderPins();
-      renderApprovalAndOutputs();
-    });
-
-    els.pinCommentInput.addEventListener('input', function () {
-      if (!state.selectedPinId) return;
-      state = Engine.updatePin(state, state.selectedPinId, { comment: els.pinCommentInput.value }).state;
-      saveToStorage();
-      var activeItem = els.pinList.querySelector('[data-list-pin-id="' + state.selectedPinId + '"] .pin-item-comment');
-      if (activeItem) {
-        activeItem.textContent = els.pinCommentInput.value.trim() || '(Sin comentario todavía)';
-      }
-      renderApprovalAndOutputs();
-    });
-
-    els.btnDeletePin.addEventListener('click', function () {
-      if (!state.selectedPinId) return;
-      var res = Engine.deletePin(state, state.selectedPinId);
-      if (res.error) {
-        showFeedback(res.error, 'error');
-        return;
-      }
-      state = res.state;
-      saveToStorage();
-      renderAll();
-    });
-
-    // Versions
     els.btnNewVersion.addEventListener('click', function () {
       state = Engine.createNewVersion(state);
       els.chkText.checked = false;
@@ -670,7 +825,6 @@
       renderAll();
     });
 
-    // Upload image
     els.imageUploadInput.addEventListener('change', function () {
       var file = els.imageUploadInput.files && els.imageUploadInput.files[0];
       els.imageUploadInput.value = '';
@@ -704,7 +858,6 @@
       reader.readAsDataURL(file);
     });
 
-    // Approval modal flow
     els.btnOpenApproveModal.addEventListener('click', openApprovalModal);
     els.btnCloseApproveModal.addEventListener('click', closeApprovalModal);
     els.btnCancelApproveModal.addEventListener('click', closeApprovalModal);
@@ -748,20 +901,28 @@
       }
     });
 
+    els.btnCopyHash.addEventListener('click', function () {
+      var ver = Engine.getActiveVersion(state);
+      if (ver && ver.approval && navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(ver.approval.sha256).then(function () {
+          showFeedback('Huella SHA-256 copiada al portapapeles.', 'success');
+        });
+      }
+    });
+
     els.btnCopyWhatsApp.addEventListener('click', function () {
       var txt = Engine.buildWhatsAppText(state);
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(txt).then(function () {
           showFeedback('Resumen copiado al portapapeles para pegar en WhatsApp.', 'success');
         }, function () {
-          showFeedback('Usa el botón verde "Enviar por WhatsApp" para abrirlo directamente.', 'info');
+          showFeedback('Usa el botón "Enviar por WhatsApp" para abrirlo directamente.', 'info');
         });
       } else {
-        showFeedback('Usa el botón verde "Enviar por WhatsApp" para abrirlo directamente.', 'info');
+        showFeedback('Usa el botón "Enviar por WhatsApp" para abrirlo directamente.', 'info');
       }
     });
 
-    // Export / Import / Reset
     els.btnExportJson.addEventListener('click', function () {
       setMoreMenuOpen(false);
       var json = Engine.exportProjectJson(state);
@@ -792,6 +953,7 @@
         }
         state = res.state;
         zoomScale = null;
+        pinFilter = 'all';
         saveToStorage();
         showFeedback('Respaldo cargado correctamente.', 'success');
         renderAll();
@@ -806,6 +968,7 @@
       } catch (_) {}
       state = Engine.createInitialState();
       zoomScale = null;
+      pinFilter = 'all';
       els.chkText.checked = false;
       els.chkPrices.checked = false;
       els.chkSpecs.checked = false;
@@ -817,8 +980,8 @@
 
   function init() {
     cacheElements();
-    populateCategories();
     populateSampleSelect();
+    syncResponsiveMounts();
     var restored = loadFromStorage();
     if (restored) {
       state = restored;

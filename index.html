@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ArteOK — Mesa de revisión y aprobación de artes</title>
+  <title>ArteOK — Revisión y aprobación de artes</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -11,10 +11,11 @@
 </head>
 <body>
   <div class="app-shell">
+    <!-- Barra superior única de 56px -->
     <header class="topbar">
       <div class="topbar-left">
         <div class="brand">
-          <svg class="brand-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+          <svg class="brand-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
             <circle cx="12" cy="12" r="8"/>
             <line x1="12" y1="2" x2="12" y2="7"/>
             <line x1="12" y1="17" x2="12" y2="22"/>
@@ -25,24 +26,73 @@
           <span class="brand-name">ArteOK</span>
         </div>
 
-        <div class="sample-picker">
-          <label for="sampleSelect" class="sr-only">Cargar arte de ejemplo</label>
-          <select id="sampleSelect" class="sample-select" aria-label="Cargar arte de ejemplo"></select>
+        <span class="topbar-sep" aria-hidden="true">/</span>
+
+        <div class="select-wrap sample-select-wrap">
+          <label for="sampleSelect" class="sr-only">Seleccionar arte de ejemplo</label>
+          <select id="sampleSelect" class="custom-select sample-select" aria-label="Seleccionar arte de ejemplo"></select>
+          <svg class="select-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <polyline points="6 9 12 15 18 9"/>
+          </svg>
         </div>
 
-        <span class="local-badge" title="Tus artes y pines se guardan localmente en este navegador. Los enlaces compartibles en vivo estarán disponibles en la versión en la nube.">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
-            <rect x="3" y="4" width="18" height="14" rx="2"/>
-            <line x1="8" y1="21" x2="16" y2="21"/>
-            <line x1="12" y1="18" x2="12" y2="21"/>
-          </svg>
-          <span>Guardado local</span>
-        </span>
+        <span id="versionStatusBadge" class="status-pill status-review">En revisión</span>
+      </div>
+
+      <!-- Control segmentado de versiones integrado en la barra -->
+      <div class="topbar-center" aria-label="Versiones del arte">
+        <div class="version-segmented">
+          <div id="versionTabs" class="version-tabs"></div>
+          <button type="button" id="btnNewVersion" class="version-add-btn" title="Crear nueva versión" aria-label="Crear nueva versión">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <line x1="12" y1="5" x2="12" y2="19"/>
+              <line x1="5" y1="12" x2="19" y2="12"/>
+            </svg>
+          </button>
+        </div>
       </div>
 
       <div class="topbar-right">
-        <label class="btn btn-primary btn-upload" for="imageUploadInput" tabindex="0">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+        <div class="popover-wrap">
+          <button type="button" id="btnToggleOrderPopover" class="btn btn-secondary btn-order" aria-haspopup="true" aria-expanded="false" aria-controls="orderPopover">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+              <polyline points="14 2 14 8 20 8"/>
+              <line x1="8" y1="13" x2="16" y2="13"/>
+              <line x1="8" y1="17" x2="13" y2="17"/>
+            </svg>
+            <span class="btn-order-label">Pedido</span>
+            <span id="topbarSkuBadge" class="sku-chip">ETQ-CAF-250G</span>
+          </button>
+
+          <div id="orderPopover" class="popover-card" role="dialog" aria-label="Datos del pedido" hidden>
+            <div class="popover-header">
+              <span class="popover-title">Datos del pedido</span>
+              <button type="button" id="btnCloseOrderPopover" class="btn-icon-subtle" aria-label="Cerrar datos del pedido">✕</button>
+            </div>
+            <div class="meta-grid">
+              <div class="field">
+                <label for="metaJobSku">Trabajo / SKU</label>
+                <input id="metaJobSku" type="text" maxlength="120" placeholder="Ej. ETQ-CAF-250G">
+              </div>
+              <div class="field">
+                <label for="metaClient">Cliente</label>
+                <input id="metaClient" type="text" maxlength="120" placeholder="Ej. Tostaduría Villa Rica">
+              </div>
+              <div class="field">
+                <label for="metaWorkshop">Taller / Imprenta</label>
+                <input id="metaWorkshop" type="text" maxlength="120" placeholder="Ej. Taller Gráfico San Borja">
+              </div>
+              <div class="field">
+                <label for="metaFinish">Acabado / medidas</label>
+                <input id="metaFinish" type="text" maxlength="120" placeholder="Ej. 120 × 80 mm · Couche UV">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <label class="btn btn-dark btn-upload" for="imageUploadInput" tabindex="0">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
             <polyline points="17 8 12 3 7 8"/>
             <line x1="12" y1="3" x2="12" y2="15"/>
@@ -53,10 +103,10 @@
 
         <div class="menu-wrap">
           <button type="button" id="btnMoreMenu" class="btn btn-icon" aria-haspopup="true" aria-expanded="false" aria-label="Más opciones">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
-              <circle cx="12" cy="5" r="1.5" fill="currentColor"/>
-              <circle cx="12" cy="12" r="1.5" fill="currentColor"/>
-              <circle cx="12" cy="19" r="1.5" fill="currentColor"/>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="5" cy="12" r="1.4" fill="currentColor"/>
+              <circle cx="12" cy="12" r="1.4" fill="currentColor"/>
+              <circle cx="19" cy="12" r="1.4" fill="currentColor"/>
             </svg>
           </button>
           <div id="moreMenuDropdown" class="menu-dropdown" role="menu" hidden>
@@ -81,7 +131,6 @@
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
                 <polyline points="3 6 5 6 21 6"/>
                 <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
-                <path d="M10 11v6M14 11v6"/>
               </svg>
               <span>Reiniciar mesa</span>
             </button>
@@ -92,39 +141,31 @@
 
     <div id="feedbackBanner" class="feedback-banner" role="status" aria-live="polite" hidden></div>
 
-    <nav class="mobile-tabs" aria-label="Vistas en móvil">
-      <button type="button" class="mobile-tab is-active" data-mobile-tab="canvas">Mesa de arte</button>
-      <button type="button" class="mobile-tab" data-mobile-tab="pins">
-        Pines <span id="mobileTabPinCount" class="mobile-tab-badge">0</span>
-      </button>
-      <button type="button" class="mobile-tab" data-mobile-tab="order">Pedido</button>
-    </nav>
+    <!-- Sub-barra móvil: versiones + pestañas -->
+    <div class="mobile-bar">
+      <div id="mobileVersionMount" class="mobile-version-row"></div>
+      <nav class="mobile-tabs" aria-label="Vistas en móvil">
+        <button type="button" class="mobile-tab is-active" data-mobile-tab="canvas">Arte</button>
+        <button type="button" class="mobile-tab" data-mobile-tab="pins">
+          Observaciones <span id="mobileTabPinCount" class="mobile-tab-badge">0</span>
+        </button>
+        <button type="button" class="mobile-tab" data-mobile-tab="order">Pedido</button>
+      </nav>
+    </div>
 
     <main class="workbench" data-active-mobile-tab="canvas">
-      <!-- Escenario protagonista (mesa de luz) -->
-      <section class="stage-column" aria-label="Mesa de luz del arte">
-        <div class="stage-hud-top">
-          <div class="version-group" aria-label="Versiones del arte">
-            <div id="versionTabs" class="version-tabs"></div>
-            <button type="button" id="btnNewVersion" class="btn-hud" title="Crear nueva versión">+ Nueva</button>
-          </div>
-
-          <div class="stage-status-right">
-            <span id="imageMetaInfo" class="hud-file-name"></span>
-            <span id="versionStatusBadge" class="status-pill status-review">En revisión</span>
-          </div>
-        </div>
-
+      <!-- Escenario arquitectónico limpio -->
+      <section class="stage-column" aria-label="Mesa de revisión del arte">
         <div id="artStage" class="art-stage">
           <div id="artEmptyState" class="art-empty" hidden>
-            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
               <rect x="3" y="3" width="18" height="18" rx="2"/>
               <circle cx="8.5" cy="8.5" r="1.5"/>
               <polyline points="21 15 16 10 5 21"/>
             </svg>
-            <p class="art-empty-title">Mesa de prueba lista</p>
+            <p class="art-empty-title">Mesa de prueba vacía</p>
             <p class="art-empty-desc">Elige un arte de ejemplo arriba o sube una imagen PNG, JPG o WebP (máx. 10 MB).</p>
-            <label class="btn btn-primary" for="imageUploadInput">Subir arte local</label>
+            <label class="btn btn-dark" for="imageUploadInput">Subir arte local</label>
           </div>
 
           <div id="artFrame" class="art-frame" hidden>
@@ -136,112 +177,64 @@
           </div>
         </div>
 
-        <div class="stage-hud-bottom">
-          <p id="canvasHint" class="hud-hint">Haz clic sobre el arte para colocar un pin de corrección.</p>
-
-          <div class="hud-controls">
-            <div class="zoom-group" aria-label="Controles de zoom">
-              <button type="button" id="btnZoomOut" class="btn-hud" aria-label="Alejar">−</button>
-              <span id="zoomLabel" class="zoom-label">Auto</span>
-              <button type="button" id="btnZoomIn" class="btn-hud" aria-label="Acercar">+</button>
-              <button type="button" id="btnZoomFit" class="btn-hud">Ajustar</button>
+        <!-- Cápsula flotante única estilo Figma/Frame.io -->
+        <div class="floating-capsule-wrap">
+          <div class="floating-capsule" role="toolbar" aria-label="Controles del lienzo">
+            <div class="capsule-group">
+              <button type="button" id="btnZoomOut" class="capsule-btn" aria-label="Alejar">−</button>
+              <span id="zoomLabel" class="capsule-zoom-label">Auto</span>
+              <button type="button" id="btnZoomIn" class="capsule-btn" aria-label="Acercar">+</button>
             </div>
-            <button type="button" id="btnToggleBleed" class="btn-hud" aria-pressed="false" title="Mostrar guía visual de sangrado y corte">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+            <span class="capsule-sep" aria-hidden="true"></span>
+            <button type="button" id="btnZoomFit" class="capsule-btn capsule-btn-text">Ajustar</button>
+            <span class="capsule-sep" aria-hidden="true"></span>
+            <button type="button" id="btnToggleBleed" class="capsule-btn capsule-btn-text" aria-pressed="false" title="Mostrar guía visual de sangrado y corte">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
                 <rect x="4" y="4" width="16" height="16" stroke-dasharray="3 3"/>
                 <line x1="2" y1="7" x2="6" y2="7"/><line x1="7" y1="2" x2="7" y2="6"/>
               </svg>
               <span>Guía de corte</span>
             </button>
+            <span class="capsule-hint-sep" aria-hidden="true"></span>
+            <span id="canvasHint" class="capsule-hint" title="Haz clic sobre cualquier punto del arte para colocar un pin">Clic en el arte para anotar</span>
           </div>
         </div>
       </section>
 
-      <!-- Inspector lateral derecho -->
-      <aside class="inspector-column" aria-label="Panel de observaciones y aprobación">
-        <!-- Resumen compacto del pedido + acordeón -->
-        <div class="inspector-order-header">
-          <div class="order-summary-row">
-            <div class="order-summary-text">
-              <div id="orderSummarySku" class="order-sku">Sin código</div>
-              <div id="orderSummarySub" class="order-sub">Cliente · Taller</div>
-            </div>
-            <button type="button" id="btnToggleMeta" class="btn-link" aria-expanded="false" aria-controls="metaFormDrawer">
-              Editar datos
+      <!-- Inspector lateral derecho sin duplicación -->
+      <aside class="inspector-column" aria-label="Observaciones y aprobación">
+        <!-- Vista móvil del pedido cuando se selecciona la pestaña Pedido -->
+        <div id="mobileOrderMount" class="mobile-order-panel"></div>
+
+        <div class="inspector-header">
+          <div class="inspector-title-row">
+            <h2 class="section-heading">Observaciones</h2>
+            <span id="imageMetaInfo" class="file-chip">etiqueta-cafe-v1.svg</span>
+          </div>
+
+          <div class="filter-segmented" role="tablist" aria-label="Filtrar observaciones">
+            <button type="button" class="filter-tab is-active" data-filter="all" role="tab" aria-selected="true">
+              Todas <span id="filterCountAll" class="filter-count">0</span>
+            </button>
+            <button type="button" class="filter-tab" data-filter="pending" role="tab" aria-selected="false">
+              Pendientes <span id="filterCountPending" class="filter-count">0</span>
+            </button>
+            <button type="button" class="filter-tab" data-filter="fixed" role="tab" aria-selected="false">
+              Corregidas <span id="filterCountFixed" class="filter-count">0</span>
             </button>
           </div>
-
-          <div id="metaFormDrawer" class="meta-drawer" hidden>
-            <div class="meta-grid">
-              <div class="field">
-                <label for="metaWorkshop">Taller / Imprenta</label>
-                <input id="metaWorkshop" type="text" maxlength="120" placeholder="Ej. Taller Gráfico San Borja">
-              </div>
-              <div class="field">
-                <label for="metaClient">Cliente</label>
-                <input id="metaClient" type="text" maxlength="120" placeholder="Ej. Tostaduría Villa Rica">
-              </div>
-              <div class="field">
-                <label for="metaJobSku">Trabajo / SKU</label>
-                <input id="metaJobSku" type="text" maxlength="120" placeholder="Ej. ETQ-CAF-250G">
-              </div>
-              <div class="field">
-                <label for="metaFinish">Acabado / medidas</label>
-                <input id="metaFinish" type="text" maxlength="120" placeholder="Ej. 120 × 80 mm · Couche UV">
-              </div>
-            </div>
-          </div>
         </div>
 
-        <!-- Cuerpo scrollable: pines y editor contextual -->
         <div class="inspector-pins-body">
-          <div class="pins-header">
-            <h2 class="section-heading">Observaciones</h2>
-            <div class="pin-counters" aria-label="Contadores de pines">
-              <span id="countPending" class="counter-pill counter-pending">0 pendientes</span>
-              <span id="countFixed" class="counter-pill counter-fixed">0 corregidos</span>
-            </div>
-          </div>
-
-          <div id="pinEditorBox" class="pin-editor" hidden>
-            <div class="pin-editor-top">
-              <div class="pin-editor-id">
-                <span id="editorPinTitle" class="pin-editor-title">Pin #1</span>
-                <span id="editorPinCoords" class="mono-meta">50%, 50%</span>
-              </div>
-              <button type="button" id="btnDeletePin" class="btn-icon-subtle" title="Eliminar pin" aria-label="Eliminar pin">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
-                  <polyline points="3 6 5 6 21 6"/>
-                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
-                </svg>
-              </button>
-            </div>
-
-            <div class="pin-status-switch" role="group" aria-label="Estado del pin">
-              <button type="button" id="btnPinPending" class="status-switch-btn" data-status="pending">Pendiente</button>
-              <button type="button" id="btnPinFixed" class="status-switch-btn" data-status="fixed">Corregido</button>
-            </div>
-
-            <div class="field">
-              <label for="pinCategorySelect">Categoría</label>
-              <select id="pinCategorySelect"></select>
-            </div>
-
-            <div class="field">
-              <label for="pinCommentInput">Comentario</label>
-              <textarea id="pinCommentInput" rows="2" maxlength="400" placeholder="Describe qué corregir o confirmar..."></textarea>
-            </div>
-          </div>
-
           <ul id="pinList" class="pin-list" aria-label="Lista de observaciones"></ul>
-          <p id="pinListEmpty" class="empty-pins-note">Aún no hay observaciones. Toca cualquier punto del arte para añadir el primer pin.</p>
+          <p id="pinListEmpty" class="empty-pins-note" hidden>No hay observaciones en esta vista. Haz clic sobre el arte para añadir un pin.</p>
         </div>
 
-        <!-- Dock inferior fijo -->
+        <!-- Dock inferior fijo con jerarquía clara -->
         <div class="inspector-dock">
           <div id="dockUnapprovedBox">
-            <button type="button" id="btnOpenApproveModal" class="btn btn-approve btn-block">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <button type="button" id="btnOpenApproveModal" class="btn btn-dark btn-block btn-approve-cta">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
                 <polyline points="22 4 12 14.01 9 11.01"/>
               </svg>
@@ -251,42 +244,56 @@
 
           <div id="approvedSummaryBox" class="approved-box" hidden>
             <div class="approved-top">
-              <span class="status-pill status-approved">Aprobado para impresión</span>
+              <span class="approved-title">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                  <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+                  <polyline points="22 4 12 14.01 9 11.01"/>
+                </svg>
+                <span>Aprobado para impresión</span>
+              </span>
               <span id="approvedDateText" class="mono-meta"></span>
             </div>
-            <div class="approved-details">
+            <div class="approved-meta-row">
               <span id="approvedByText" class="approved-by"></span>
+            </div>
+            <div class="hash-row">
               <code id="approvedHashText" class="hash-code"></code>
+              <button type="button" id="btnCopyHash" class="btn-icon-subtle" title="Copiar huella SHA-256" aria-label="Copiar huella SHA-256">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  <rect x="9" y="9" width="13" height="13" rx="2"/>
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                </svg>
+              </button>
             </div>
             <div class="approved-actions-row">
-              <button type="button" id="btnPrintCert" class="btn btn-primary btn-small">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+              <button type="button" id="btnPrintCert" class="btn btn-dark btn-small">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
                   <polyline points="6 9 6 2 18 2 18 9"/>
                   <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/>
                   <rect x="6" y="14" width="12" height="8"/>
                 </svg>
                 <span>Constancia PDF</span>
               </button>
-              <button type="button" id="btnUnlockVersion" class="btn btn-ghost btn-small">Desbloquear</button>
+              <button type="button" id="btnUnlockVersion" class="btn btn-secondary btn-small">Desbloquear</button>
             </div>
           </div>
 
           <div class="dock-whatsapp-row">
-            <a id="btnWhatsApp" class="btn btn-whatsapp" href="#" target="_blank" rel="noopener noreferrer">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+            <a id="btnWhatsApp" class="btn btn-whatsapp-secondary" href="#" target="_blank" rel="noopener noreferrer">
+              <svg class="wa-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" aria-hidden="true">
                 <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
               </svg>
               <span>Enviar por WhatsApp</span>
             </a>
-            <button type="button" id="btnCopyWhatsApp" class="btn btn-ghost btn-copy" title="Copiar resumen para WhatsApp" aria-label="Copiar resumen para WhatsApp">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+            <button type="button" id="btnCopyWhatsApp" class="btn btn-secondary btn-copy" title="Copiar texto para WhatsApp" aria-label="Copiar texto para WhatsApp">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
                 <rect x="9" y="9" width="13" height="13" rx="2"/>
                 <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
               </svg>
             </button>
           </div>
 
-          <p class="dock-honest-note">Todo se guarda en este navegador; los enlaces sincronizados estarán disponibles en la versión en la nube.</p>
+          <p class="dock-honest-note">Guardado local en este navegador; enlaces sincronizados en la nube próximamente.</p>
         </div>
       </aside>
     </main>
@@ -325,16 +332,16 @@
       <div id="pendingApproveWarning" class="warn-box" hidden>
         <p id="pendingApproveWarningText"></p>
         <div class="warn-actions">
-          <button type="button" id="btnConfirmApproveAnyway" class="btn btn-small btn-approve">Confirmar aprobación</button>
-          <button type="button" id="btnCancelApproveAnyway" class="btn btn-small btn-ghost">Cancelar</button>
+          <button type="button" id="btnConfirmApproveAnyway" class="btn btn-small btn-dark">Confirmar aprobación</button>
+          <button type="button" id="btnCancelApproveAnyway" class="btn btn-small btn-secondary">Cancelar</button>
         </div>
       </div>
 
       <div id="modalFeedback" class="modal-error" hidden></div>
 
       <div class="modal-footer">
-        <button type="button" id="btnCancelApproveModal" class="btn btn-ghost">Cancelar</button>
-        <button type="button" id="btnApproveArt" class="btn btn-approve">Aprobar y bloquear versión</button>
+        <button type="button" id="btnCancelApproveModal" class="btn btn-secondary">Cancelar</button>
+        <button type="button" id="btnApproveArt" class="btn btn-dark">Aprobar y bloquear versión</button>
       </div>
     </div>
   </div>
