@@ -3,17 +3,38 @@
 
   var Engine = window.ArteOKEngine;
   var Samples = window.ArteOKSamples;
+  var Api = window.ArteOKApi;
   var STORAGE_KEY = 'arteok_n1_session_v2';
+  var CLIENT_LINK_PREFIX = 'arteok_n2_client_link_';
+  var POLL_INTERVAL_MS = 12000;
   var ZOOM_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
   var state = null;
+  var appMode = 'demo'; // 'demo' | 'taller' | 'cliente'
+  var activeToken = null;
+  var activeClientToken = null;
+  var pendingDemoFile = null;
+  var shareCreateFile = null;
+  var pollTimerId = null;
+  var commentSaveTimers = {};
+  var metaSaveTimer = null;
+  var isBusy = false;
   var zoomScale = null;
   var showBleedGuide = false;
   var pinFilter = 'all';
   var els = {};
 
   function cacheElements() {
+    els.roleBadge = document.getElementById('roleBadge');
+    els.sampleSelectWrap = document.getElementById('sampleSelectWrap');
     els.sampleSelect = document.getElementById('sampleSelect');
+    els.topbarOrderTitle = document.getElementById('topbarOrderTitle');
+    els.btnShareOrder = document.getElementById('btnShareOrder');
+    els.btnShareOrderLabel = document.getElementById('btnShareOrderLabel');
+    els.uploadArtLabel = document.getElementById('uploadArtLabel');
+    els.moreMenuWrap = document.getElementById('moreMenuWrap');
+    els.dockHonestNote = document.getElementById('dockHonestNote');
+
     els.feedbackBanner = document.getElementById('feedbackBanner');
     els.imageUploadInput = document.getElementById('imageUploadInput');
     els.jsonImportInput = document.getElementById('jsonImportInput');
@@ -21,6 +42,28 @@
     els.btnResetSession = document.getElementById('btnResetSession');
     els.btnMoreMenu = document.getElementById('btnMoreMenu');
     els.moreMenuDropdown = document.getElementById('moreMenuDropdown');
+
+    els.createShareModal = document.getElementById('createShareModal');
+    els.btnCloseCreateShareModal = document.getElementById('btnCloseCreateShareModal');
+    els.btnCancelCreateShareModal = document.getElementById('btnCancelCreateShareModal');
+    els.shareWorkshopInput = document.getElementById('shareWorkshopInput');
+    els.shareClientInput = document.getElementById('shareClientInput');
+    els.shareJobSkuInput = document.getElementById('shareJobSkuInput');
+    els.shareFinishInput = document.getElementById('shareFinishInput');
+    els.shareCreateFileInput = document.getElementById('shareCreateFileInput');
+    els.shareSelectedFileName = document.getElementById('shareSelectedFileName');
+    els.createShareError = document.getElementById('createShareError');
+    els.btnSubmitCreateShare = document.getElementById('btnSubmitCreateShare');
+
+    els.shareLinksModal = document.getElementById('shareLinksModal');
+    els.btnCloseShareLinksModal = document.getElementById('btnCloseShareLinksModal');
+    els.btnDoneShareLinksModal = document.getElementById('btnDoneShareLinksModal');
+    els.shareClientLinkSection = document.getElementById('shareClientLinkSection');
+    els.shareClientUrlInput = document.getElementById('shareClientUrlInput');
+    els.btnCopyClientUrl = document.getElementById('btnCopyClientUrl');
+    els.shareAdminUrlInput = document.getElementById('shareAdminUrlInput');
+    els.btnCopyAdminUrl = document.getElementById('btnCopyAdminUrl');
+    els.btnShareClientWhatsApp = document.getElementById('btnShareClientWhatsApp');
 
     els.topbarCenter = document.querySelector('.topbar-center');
     els.versionSegmented = document.querySelector('.version-segmented');
@@ -138,6 +181,7 @@
   }
 
   function saveToStorage() {
+    if (appMode !== 'demo') return;
     try {
       localStorage.setItem(STORAGE_KEY, Engine.exportProjectJson(state));
     } catch (_) {}
@@ -152,6 +196,154 @@
     } catch (_) {
       return null;
     }
+  }
+
+  function parseRouteFromHash() {
+    var hash = window.location.hash || '';
+    if (hash.indexOf('#taller=') === 0) {
+      var t = decodeURIComponent(hash.slice(8)).trim();
+      if (t) return { mode: 'taller', token: t };
+    }
+    if (hash.indexOf('#cliente=') === 0) {
+      var c = decodeURIComponent(hash.slice(9)).trim();
+      if (c) return { mode: 'cliente', token: c };
+    }
+    return { mode: 'demo', token: null };
+  }
+
+  function buildBasePageUrl() {
+    return window.location.origin + window.location.pathname;
+  }
+
+  function buildRoleLink(role, token) {
+    var prefix = role === 'taller' ? '#taller=' : '#cliente=';
+    return buildBasePageUrl() + prefix + encodeURIComponent(token);
+  }
+
+  function saveClientTokenForProject(projectId, clientToken) {
+    if (!projectId || !clientToken) return;
+    try {
+      localStorage.setItem(CLIENT_LINK_PREFIX + projectId, clientToken);
+    } catch (_) {}
+  }
+
+  function loadClientTokenForProject(projectId) {
+    if (!projectId) return null;
+    try {
+      return localStorage.getItem(CLIENT_LINK_PREFIX + projectId) || null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function applyServerPayload(payload, preserveActiveVersion) {
+    var prevActiveId = preserveActiveVersion && state ? state.activeVersionId : null;
+    var prevSelectedPinId = state ? state.selectedPinId : null;
+    var proj = payload.project;
+    var versionsMap = {};
+    var versionOrder = [];
+
+    (payload.versions || []).forEach(function (v) {
+      var vid = v.label || ('v' + v.version_number);
+      versionOrder.push(vid);
+      versionsMap[vid] = {
+        id: vid,
+        serverId: v.id,
+        versionNumber: v.version_number,
+        label: vid,
+        imageName: v.file_name,
+        imageDataUrl: v.signed_url || '',
+        sha256: v.sha256_hex || '',
+        pins: (v.pins || []).map(function (p) {
+          return {
+            id: p.id,
+            number: p.pin_number,
+            xPct: Number(p.x_pct),
+            yPct: Number(p.y_pct),
+            category: p.category || 'Otro',
+            comment: p.comment || '',
+            status: p.status === 'resolved' ? 'fixed' : 'pending'
+          };
+        }),
+        approved: v.status === 'approved',
+        approval: v.status === 'approved' ? {
+          approverName: v.approved_by || '',
+          approvedAtIso: v.approved_at || '',
+          sha256: v.sha256_hex || ''
+        } : null
+      };
+    });
+
+    var serverActiveId = 'v' + (proj.active_version_number || 1);
+    var nextActiveId = (prevActiveId && versionsMap[prevActiveId])
+      ? prevActiveId
+      : (versionsMap[serverActiveId] ? serverActiveId : (versionOrder[versionOrder.length - 1] || 'v1'));
+
+    var activeVer = versionsMap[nextActiveId];
+    var stillHasPin = activeVer && prevSelectedPinId && activeVer.pins.some(function (p) {
+      return p.id === prevSelectedPinId;
+    });
+
+    state = {
+      schemaVersion: 1,
+      serverProjectId: proj.id,
+      serverExpiresAt: proj.expires_at,
+      activeSampleId: null,
+      activeVersionId: nextActiveId,
+      selectedPinId: stillHasPin ? prevSelectedPinId : (activeVer && activeVer.pins[0] ? activeVer.pins[0].id : null),
+      meta: {
+        workshop: proj.workshop || '',
+        client: proj.client || '',
+        jobSku: proj.job_sku || '',
+        finish: proj.finish || ''
+      },
+      versionOrder: versionOrder,
+      versions: versionsMap
+    };
+
+    if (!activeClientToken && proj.id) {
+      activeClientToken = loadClientTokenForProject(proj.id);
+    }
+  }
+
+  function renderModeChrome() {
+    var isDemo = appMode === 'demo';
+    var isTaller = appMode === 'taller';
+    var isCliente = appMode === 'cliente';
+
+    els.roleBadge.hidden = isDemo;
+    if (isTaller) {
+      els.roleBadge.textContent = 'Taller';
+      els.roleBadge.className = 'role-chip is-taller';
+    } else if (isCliente) {
+      els.roleBadge.textContent = 'Cliente';
+      els.roleBadge.className = 'role-chip is-cliente';
+    }
+
+    els.sampleSelectWrap.hidden = !isDemo;
+    els.topbarOrderTitle.hidden = isDemo;
+    if (!isDemo && state) {
+      var titleParts = [state.meta.jobSku || 'Pedido'];
+      if (isTaller && state.meta.client) titleParts.push(state.meta.client);
+      if (isCliente && state.meta.workshop) titleParts.push(state.meta.workshop);
+      els.topbarOrderTitle.textContent = titleParts.join(' · ');
+    }
+
+    els.btnShareOrder.hidden = isCliente;
+    els.btnShareOrderLabel.textContent = isTaller ? 'Compartir' : 'Crear enlace';
+    els.uploadArtLabel.hidden = isCliente;
+    els.btnNewVersion.hidden = isCliente;
+    els.moreMenuWrap.hidden = !isDemo;
+    els.btnUnlockVersion.hidden = isCliente;
+
+    els.metaWorkshop.readOnly = isCliente;
+    els.metaClient.readOnly = isCliente;
+    els.metaJobSku.readOnly = isCliente;
+    els.metaFinish.readOnly = isCliente;
+
+    els.dockHonestNote.textContent = isDemo
+      ? 'Modo demo local en este navegador. Crea un pedido compartible para enviar enlaces reales.'
+      : 'Enlace activo por 30 días. Constancia comercial de aprobación (no notarial).';
   }
 
   function populateSampleSelect() {
@@ -196,6 +388,9 @@
         state = Engine.switchVersion(state, vid);
         saveToStorage();
         renderAll();
+        if (appMode === 'taller' && activeToken) {
+          Api.updateProject(activeToken, { active_version_number: v.versionNumber || 1 }).catch(function () {});
+        }
       });
       els.versionTabs.appendChild(btn);
     });
@@ -315,42 +510,42 @@
     var controlsRow = document.createElement('div');
     controlsRow.className = 'pin-inline-controls';
 
-    // Pendiente / Corregido switch
-    var statusSwitch = document.createElement('div');
-    statusSwitch.className = 'pin-status-switch';
-    statusSwitch.setAttribute('role', 'group');
-    statusSwitch.setAttribute('aria-label', 'Estado del pin');
+    // Pendiente / Corregido switch (oculto para cliente; solo taller y demo)
+    if (appMode !== 'cliente') {
+      var statusSwitch = document.createElement('div');
+      statusSwitch.className = 'pin-status-switch';
+      statusSwitch.setAttribute('role', 'group');
+      statusSwitch.setAttribute('aria-label', 'Estado del pin');
 
-    var btnPending = document.createElement('button');
-    btnPending.type = 'button';
-    btnPending.className = 'status-switch-btn' + (pin.status === 'pending' ? ' is-active' : '');
-    btnPending.setAttribute('data-status', 'pending');
-    btnPending.textContent = 'Pendiente';
-    btnPending.disabled = locked;
-    btnPending.addEventListener('click', function () {
-      state = Engine.updatePin(state, pin.id, { status: 'pending' }).state;
-      saveToStorage();
-      renderCanvas();
-      renderPins();
-      renderApprovalAndOutputs();
-    });
+      var btnPending = document.createElement('button');
+      btnPending.type = 'button';
+      btnPending.className = 'status-switch-btn' + (pin.status === 'pending' ? ' is-active' : '');
+      btnPending.setAttribute('data-status', 'pending');
+      btnPending.textContent = 'Pendiente';
+      btnPending.disabled = locked;
+      btnPending.addEventListener('click', function () {
+        handlePinStatusChange(pin.id, 'pending');
+      });
 
-    var btnFixed = document.createElement('button');
-    btnFixed.type = 'button';
-    btnFixed.className = 'status-switch-btn' + (pin.status === 'fixed' ? ' is-active' : '');
-    btnFixed.setAttribute('data-status', 'fixed');
-    btnFixed.textContent = 'Corregido';
-    btnFixed.disabled = locked;
-    btnFixed.addEventListener('click', function () {
-      state = Engine.updatePin(state, pin.id, { status: 'fixed' }).state;
-      saveToStorage();
-      renderCanvas();
-      renderPins();
-      renderApprovalAndOutputs();
-    });
+      var btnFixed = document.createElement('button');
+      btnFixed.type = 'button';
+      btnFixed.className = 'status-switch-btn' + (pin.status === 'fixed' ? ' is-active' : '');
+      btnFixed.setAttribute('data-status', 'fixed');
+      btnFixed.textContent = 'Corregido';
+      btnFixed.disabled = locked;
+      btnFixed.addEventListener('click', function () {
+        handlePinStatusChange(pin.id, 'fixed');
+      });
 
-    statusSwitch.appendChild(btnPending);
-    statusSwitch.appendChild(btnFixed);
+      statusSwitch.appendChild(btnPending);
+      statusSwitch.appendChild(btnFixed);
+      controlsRow.appendChild(statusSwitch);
+    } else {
+      var roleStatusNote = document.createElement('span');
+      roleStatusNote.className = 'pin-card-status ' + (pin.status === 'fixed' ? 'is-fixed' : 'is-pending');
+      roleStatusNote.textContent = pin.status === 'fixed' ? 'Corregido por taller' : 'Pendiente';
+      controlsRow.appendChild(roleStatusNote);
+    }
 
     // Delete button
     var btnDel = document.createElement('button');
@@ -361,17 +556,9 @@
     btnDel.disabled = locked;
     btnDel.appendChild(createSvgIcon('M3 6h18M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6', 14));
     btnDel.addEventListener('click', function () {
-      var res = Engine.deletePin(state, pin.id);
-      if (res.error) {
-        showFeedback(res.error, 'error');
-        return;
-      }
-      state = res.state;
-      saveToStorage();
-      renderAll();
+      handlePinDelete(pin.id);
     });
 
-    controlsRow.appendChild(statusSwitch);
     controlsRow.appendChild(btnDel);
 
     // Custom category select + coords
@@ -397,6 +584,11 @@
       renderCanvas();
       renderPins();
       renderApprovalAndOutputs();
+      if (appMode !== 'demo' && activeToken) {
+        Api.updatePin(activeToken, pin.id, { category: sel.value }).catch(function (err) {
+          showFeedback(err.message, 'error');
+        });
+      }
     });
     var chev = createSvgIcon('M6 9l6 6 6-6', 13);
     chev.classList.add('select-chevron');
@@ -431,6 +623,15 @@
         tooltipBody.textContent = textarea.value.trim() || '(Sin comentario)';
       }
       renderApprovalAndOutputs();
+      if (appMode !== 'demo' && activeToken) {
+        clearTimeout(commentSaveTimers[pin.id]);
+        var nextText = textarea.value;
+        commentSaveTimers[pin.id] = setTimeout(function () {
+          Api.updatePin(activeToken, pin.id, { comment: nextText }).catch(function (err) {
+            showFeedback(err.message, 'error');
+          });
+        }, 450);
+      }
     });
 
     box.appendChild(controlsRow);
@@ -518,7 +719,7 @@
 
       row.appendChild(sumBtn);
 
-      if (!locked) {
+      if (!locked && appMode !== 'cliente') {
         var quickBtn = document.createElement('button');
         quickBtn.type = 'button';
         quickBtn.className = 'pin-quick-check' + (pin.status === 'fixed' ? ' is-fixed' : '');
@@ -528,11 +729,7 @@
         quickBtn.addEventListener('click', function (ev) {
           ev.stopPropagation();
           var nextStatus = pin.status === 'fixed' ? 'pending' : 'fixed';
-          state = Engine.updatePin(state, pin.id, { status: nextStatus }).state;
-          saveToStorage();
-          renderCanvas();
-          renderPins();
-          renderApprovalAndOutputs();
+          handlePinStatusChange(pin.id, nextStatus);
         });
         row.appendChild(quickBtn);
       }
@@ -570,7 +767,30 @@
       populatePrintCertificate(ver);
     }
 
-    els.btnWhatsApp.setAttribute('href', Engine.buildWhatsAppUrl(state));
+    els.btnWhatsApp.setAttribute('href', buildContextualWhatsAppUrl());
+  }
+
+  function buildContextualWhatsAppText() {
+    if (appMode === 'taller') {
+      var ver = Engine.getActiveVersion(state);
+      var verLabel = ver ? ver.label : 'v1';
+      var sku = (state && state.meta && state.meta.jobSku) ? state.meta.jobSku : 'tu arte';
+      var clientUrl = activeClientToken ? buildRoleLink('cliente', activeClientToken) : '';
+      if (ver && ver.approved) {
+        return Engine.buildWhatsAppText(state);
+      }
+      if (ver && ver.versionNumber > 1) {
+        return 'Hola, ya subimos la nueva versión (' + verLabel + ') de ' + sku + ' en el mismo enlace para tu revisión' +
+          (clientUrl ? ': ' + clientUrl : '.');
+      }
+      return 'Hola, te comparto el arte (' + verLabel + ') de ' + sku + ' para revisión y aprobación' +
+        (clientUrl ? ': ' + clientUrl : '.');
+    }
+    return Engine.buildWhatsAppText(state);
+  }
+
+  function buildContextualWhatsAppUrl() {
+    return 'https://wa.me/?text=' + encodeURIComponent(buildContextualWhatsAppText());
   }
 
   function populatePrintCertificate(ver) {
@@ -602,6 +822,7 @@
   }
 
   function renderAll(focusTextarea) {
+    renderModeChrome();
     renderSampleSelect();
     renderMeta();
     renderVersionTabs();
@@ -646,7 +867,156 @@
     };
   }
 
+  function handlePinStatusChange(pinId, nextStatus) {
+    state = Engine.updatePin(state, pinId, { status: nextStatus }).state;
+    saveToStorage();
+    renderCanvas();
+    renderPins();
+    renderApprovalAndOutputs();
+
+    if (appMode !== 'demo' && activeToken) {
+      var apiStatus = nextStatus === 'fixed' ? 'resolved' : 'open';
+      Api.updatePin(activeToken, pinId, { status: apiStatus }).then(function (payload) {
+        applyServerPayload(payload, true);
+        renderAll();
+      }).catch(function (err) {
+        showFeedback(err.message, 'error');
+      });
+    }
+  }
+
+  function handlePinDelete(pinId) {
+    if (appMode !== 'demo' && activeToken) {
+      if (isBusy) return;
+      isBusy = true;
+      Api.deletePin(activeToken, pinId).then(function (payload) {
+        applyServerPayload(payload, true);
+        renderAll();
+      }).catch(function (err) {
+        showFeedback(err.message, 'error');
+      }).finally(function () {
+        isBusy = false;
+      });
+      return;
+    }
+
+    var res = Engine.deletePin(state, pinId);
+    if (res.error) {
+      showFeedback(res.error, 'error');
+      return;
+    }
+    state = res.state;
+    saveToStorage();
+    renderAll();
+  }
+
+  function openCreateShareModal() {
+    els.createShareError.hidden = true;
+    els.shareWorkshopInput.value = (state && state.meta && state.meta.workshop) || '';
+    els.shareClientInput.value = (state && state.meta && state.meta.client) || '';
+    els.shareJobSkuInput.value = (state && state.meta && state.meta.jobSku) || '';
+    els.shareFinishInput.value = (state && state.meta && state.meta.finish) || '';
+    shareCreateFile = pendingDemoFile || null;
+    els.shareSelectedFileName.textContent = shareCreateFile
+      ? shareCreateFile.name
+      : 'Ningún archivo PNG/JPG/WebP seleccionado';
+    els.createShareModal.hidden = false;
+    els.shareWorkshopInput.focus();
+  }
+
+  function closeCreateShareModal() {
+    els.createShareModal.hidden = true;
+    els.createShareError.hidden = true;
+  }
+
+  function openShareLinksModal() {
+    var adminUrl = activeToken ? buildRoleLink('taller', activeToken) : '';
+    var clientUrl = activeClientToken ? buildRoleLink('cliente', activeClientToken) : '';
+
+    els.shareAdminUrlInput.value = adminUrl;
+    if (clientUrl) {
+      els.shareClientLinkSection.hidden = false;
+      els.shareClientUrlInput.value = clientUrl;
+    } else {
+      els.shareClientLinkSection.hidden = true;
+      els.shareClientUrlInput.value = '';
+    }
+    els.btnShareClientWhatsApp.setAttribute('href', buildContextualWhatsAppUrl());
+    els.shareLinksModal.hidden = false;
+  }
+
+  function closeShareLinksModal() {
+    els.shareLinksModal.hidden = true;
+  }
+
+  function syncFromServer(silent) {
+    if (appMode === 'demo' || !activeToken) return Promise.resolve();
+    var activeEl = document.activeElement;
+    if (silent && activeEl && (activeEl.classList.contains('pin-textarea') || activeEl.closest('.meta-grid'))) {
+      return Promise.resolve();
+    }
+    return Api.getProject(activeToken).then(function (payload) {
+      applyServerPayload(payload, true);
+      renderAll();
+    }).catch(function (err) {
+      if (!silent) {
+        showFeedback(err.message, 'error');
+        if (err.status === 404) {
+          stopPolling();
+          state = Engine.createInitialState();
+          renderAll();
+        }
+      }
+    });
+  }
+
+  function startPolling() {
+    stopPolling();
+    if (appMode === 'demo' || !activeToken) return;
+    pollTimerId = setInterval(function () {
+      if (!document.hidden) {
+        syncFromServer(true);
+      }
+    }, POLL_INTERVAL_MS);
+  }
+
+  function stopPolling() {
+    if (pollTimerId !== null) {
+      clearInterval(pollTimerId);
+      pollTimerId = null;
+    }
+  }
+
   function performApproval() {
+    if (appMode !== 'demo' && activeToken) {
+      var ver = Engine.getActiveVersion(state);
+      var check = Engine.canApproveVersion(state, getChecklistValues(), els.approverNameInput.value);
+      if (!check.ok) {
+        els.modalFeedback.textContent = check.reason;
+        els.modalFeedback.hidden = false;
+        return;
+      }
+      if (!ver || !ver.serverId) return;
+      els.btnApproveArt.disabled = true;
+      els.btnConfirmApproveAnyway.disabled = true;
+      Api.approveVersion(activeToken, ver.serverId, els.approverNameInput.value.trim(), getChecklistValues())
+        .then(function (payload) {
+          applyServerPayload(payload, true);
+          closeApprovalModal();
+          showFeedback('Versión aprobada y bloqueada en servidor. Constancia con huella SHA-256 lista.', 'success');
+          renderAll();
+        })
+        .catch(function (err) {
+          els.modalFeedback.textContent = err.message;
+          els.modalFeedback.hidden = false;
+        })
+        .finally(function () {
+          els.btnApproveArt.disabled = false;
+          els.btnConfirmApproveAnyway.disabled = false;
+        });
+      return;
+    }
+
     var res = Engine.approveVersion(state, getChecklistValues(), els.approverNameInput.value);
     if (res.error) {
       els.modalFeedback.textContent = res.error;
@@ -709,6 +1079,109 @@
         setMoreMenuOpen(false);
         setOrderPopoverOpen(false);
         if (!els.approvalModal.hidden) closeApprovalModal();
+        if (!els.createShareModal.hidden) closeCreateShareModal();
+        if (!els.shareLinksModal.hidden) closeShareLinksModal();
+      }
+    });
+
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden && appMode !== 'demo' && activeToken) {
+        syncFromServer(true);
+      }
+    });
+
+    window.addEventListener('hashchange', function () {
+      bootstrapRoute();
+    });
+
+    els.btnShareOrder.addEventListener('click', function () {
+      if (appMode === 'taller') {
+        openShareLinksModal();
+      } else if (appMode === 'demo') {
+        openCreateShareModal();
+      }
+    });
+
+    els.btnCloseCreateShareModal.addEventListener('click', closeCreateShareModal);
+    els.btnCancelCreateShareModal.addEventListener('click', closeCreateShareModal);
+
+    els.shareCreateFileInput.addEventListener('change', function () {
+      var file = els.shareCreateFileInput.files && els.shareCreateFileInput.files[0];
+      els.shareCreateFileInput.value = '';
+      if (!file) return;
+      var check = Engine.validateImageFile(file);
+      if (!check.ok) {
+        els.createShareError.textContent = check.error;
+        els.createShareError.hidden = false;
+        return;
+      }
+      els.createShareError.hidden = true;
+      shareCreateFile = file;
+      els.shareSelectedFileName.textContent = file.name;
+    });
+
+    els.btnSubmitCreateShare.addEventListener('click', function () {
+      if (!shareCreateFile) {
+        els.createShareError.textContent = 'Selecciona una imagen PNG, JPG o WebP (máx. 10 MB) para subir.';
+        els.createShareError.hidden = false;
+        return;
+      }
+      els.createShareError.hidden = true;
+      els.btnSubmitCreateShare.disabled = true;
+      els.btnSubmitCreateShare.textContent = 'Subiendo...';
+
+      Api.createProject({
+        file: shareCreateFile,
+        workshop: Engine.sanitizeText(els.shareWorkshopInput.value, 120),
+        client: Engine.sanitizeText(els.shareClientInput.value, 120),
+        jobSku: Engine.sanitizeText(els.shareJobSkuInput.value, 120),
+        finish: Engine.sanitizeText(els.shareFinishInput.value, 120)
+      }).then(function (payload) {
+        var tokens = payload.tokens || {};
+        activeToken = tokens.admin_token;
+        activeClientToken = tokens.client_token;
+        appMode = 'taller';
+        if (payload.project && payload.project.id && activeClientToken) {
+          saveClientTokenForProject(payload.project.id, activeClientToken);
+        }
+        if (window.history && window.history.replaceState) {
+          window.history.replaceState(null, '', '#taller=' + encodeURIComponent(activeToken));
+        } else {
+          window.location.hash = '#taller=' + encodeURIComponent(activeToken);
+        }
+        applyServerPayload(payload, false);
+        zoomScale = null;
+        pinFilter = 'all';
+        closeCreateShareModal();
+        renderAll();
+        startPolling();
+        openShareLinksModal();
+        showFeedback('Pedido compartible creado. Guarda tu enlace privado de taller.', 'success');
+      }).catch(function (err) {
+        els.createShareError.textContent = err.message;
+        els.createShareError.hidden = false;
+      }).finally(function () {
+        els.btnSubmitCreateShare.disabled = false;
+        els.btnSubmitCreateShare.textContent = 'Generar 2 enlaces';
+      });
+    });
+
+    els.btnCloseShareLinksModal.addEventListener('click', closeShareLinksModal);
+    els.btnDoneShareLinksModal.addEventListener('click', closeShareLinksModal);
+
+    els.btnCopyClientUrl.addEventListener('click', function () {
+      if (els.shareClientUrlInput.value && navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(els.shareClientUrlInput.value).then(function () {
+          showFeedback('Enlace de cliente copiado al portapapeles.', 'success');
+        });
+      }
+    });
+
+    els.btnCopyAdminUrl.addEventListener('click', function () {
+      if (els.shareAdminUrlInput.value && navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(els.shareAdminUrlInput.value).then(function () {
+          showFeedback('Enlace privado de taller copiado. Guárdalo en un lugar seguro.', 'success');
+        });
       }
     });
 
@@ -775,8 +1248,39 @@
       }
       var rect = els.artImage.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
-      var xPct = ((ev.clientX - rect.left) / rect.width) * 100;
-      var yPct = ((ev.clientY - rect.top) / rect.height) * 100;
+      var xPct = Math.round(((ev.clientX - rect.left) / rect.width) * 10000) / 100;
+      var yPct = Math.round(((ev.clientY - rect.top) / rect.height) * 10000) / 100;
+
+      if (appMode !== 'demo' && activeToken) {
+        if (!ver.serverId || isBusy) return;
+        isBusy = true;
+        Api.createPin(activeToken, ver.serverId, {
+          xPct: xPct,
+          yPct: yPct,
+          category: Engine.PIN_CATEGORIES[0],
+          comment: ''
+        }).then(function (payload) {
+          applyServerPayload(payload, true);
+          if (payload.created_pin_id) {
+            state.selectedPinId = payload.created_pin_id;
+          }
+          pinFilter = 'all';
+          showFeedback('', 'info');
+          renderAll(true);
+          if (window.innerWidth < 960) {
+            els.workbench.setAttribute('data-active-mobile-tab', 'pins');
+            for (var j = 0; j < els.mobileTabs.length; j++) {
+              els.mobileTabs[j].classList.toggle('is-active', els.mobileTabs[j].getAttribute('data-mobile-tab') === 'pins');
+            }
+          }
+        }).catch(function (err) {
+          showFeedback(err.message, 'error');
+        }).finally(function () {
+          isBusy = false;
+        });
+        return;
+      }
+
       var res = Engine.addPin(state, xPct, yPct, {
         category: Engine.PIN_CATEGORIES[0],
         comment: '',
@@ -802,20 +1306,43 @@
     });
 
     [
-      { el: els.metaWorkshop, key: 'workshop' },
-      { el: els.metaClient, key: 'client' },
-      { el: els.metaJobSku, key: 'jobSku' },
-      { el: els.metaFinish, key: 'finish' }
+      { el: els.metaWorkshop, key: 'workshop', apiKey: 'workshop' },
+      { el: els.metaClient, key: 'client', apiKey: 'client' },
+      { el: els.metaJobSku, key: 'jobSku', apiKey: 'job_sku' },
+      { el: els.metaFinish, key: 'finish', apiKey: 'finish' }
     ].forEach(function (item) {
       item.el.addEventListener('input', function () {
+        if (appMode === 'cliente') return;
         state.meta[item.key] = Engine.sanitizeText(item.el.value, 120);
         saveToStorage();
         els.topbarSkuBadge.textContent = state.meta.jobSku || 'Sin SKU';
+        if (appMode === 'taller') {
+          var titleParts = [state.meta.jobSku || 'Pedido'];
+          if (state.meta.client) titleParts.push(state.meta.client);
+          els.topbarOrderTitle.textContent = titleParts.join(' · ');
+          clearTimeout(metaSaveTimer);
+          metaSaveTimer = setTimeout(function () {
+            Api.updateProject(activeToken, {
+              workshop: state.meta.workshop,
+              client: state.meta.client,
+              job_sku: state.meta.jobSku,
+              finish: state.meta.finish
+            }).catch(function (err) {
+              showFeedback(err.message, 'error');
+            });
+          }, 500);
+        }
         renderApprovalAndOutputs();
       });
     });
 
     els.btnNewVersion.addEventListener('click', function () {
+      if (appMode === 'cliente') return;
+      if (appMode === 'taller') {
+        showFeedback('Selecciona la imagen PNG, JPG o WebP para subir la nueva versión.', 'info');
+        els.imageUploadInput.click();
+        return;
+      }
       state = Engine.createNewVersion(state);
       els.chkText.checked = false;
       els.chkPrices.checked = false;
@@ -836,6 +1363,23 @@
         return;
       }
 
+      if (appMode === 'taller' && activeToken) {
+        showFeedback('Subiendo nueva versión al servidor...', 'info');
+        Api.uploadVersion(activeToken, file).then(function (payload) {
+          applyServerPayload(payload, false);
+          zoomScale = null;
+          els.chkText.checked = false;
+          els.chkPrices.checked = false;
+          els.chkSpecs.checked = false;
+          showFeedback('Nueva versión "' + file.name + '" publicada en el mismo enlace.', 'success');
+          renderAll();
+        }).catch(function (err) {
+          showFeedback(err.message, 'error');
+        });
+        return;
+      }
+
+      pendingDemoFile = file;
       var ver = Engine.getActiveVersion(state);
       if (ver && ver.approved) {
         state = Engine.createNewVersion(state, file.name, '');
@@ -887,6 +1431,19 @@
     });
 
     els.btnUnlockVersion.addEventListener('click', function () {
+      if (appMode === 'cliente') return;
+      if (appMode === 'taller' && activeToken) {
+        var ver = Engine.getActiveVersion(state);
+        if (!ver || !ver.serverId) return;
+        Api.unlockVersion(activeToken, ver.serverId).then(function (payload) {
+          applyServerPayload(payload, true);
+          showFeedback('Versión desbloqueada en servidor para nuevas ediciones.', 'info');
+          renderAll();
+        }).catch(function (err) {
+          showFeedback(err.message, 'error');
+        });
+        return;
+      }
       state = Engine.unlockVersion(state);
       saveToStorage();
       showFeedback('Versión desbloqueada para nuevas ediciones.', 'info');
@@ -911,7 +1468,7 @@
     });
 
     els.btnCopyWhatsApp.addEventListener('click', function () {
-      var txt = Engine.buildWhatsAppText(state);
+      var txt = buildContextualWhatsAppText();
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(txt).then(function () {
           showFeedback('Resumen copiado al portapapeles para pegar en WhatsApp.', 'success');
@@ -978,19 +1535,48 @@
     });
   }
 
+  function bootstrapRoute() {
+    var route = parseRouteFromHash();
+    appMode = route.mode;
+    activeToken = route.token;
+    activeClientToken = null;
+    zoomScale = null;
+    pinFilter = 'all';
+
+    if (appMode === 'demo') {
+      stopPolling();
+      var restored = loadFromStorage();
+      if (restored) {
+        state = restored;
+      } else {
+        state = Samples.SAMPLES[0].buildState();
+        saveToStorage();
+      }
+      renderAll();
+      return;
+    }
+
+    state = Engine.createInitialState();
+    renderAll();
+    showFeedback('Cargando pedido compartido...', 'info');
+    Api.getProject(activeToken).then(function (payload) {
+      appMode = payload.role === 'admin' ? 'taller' : 'cliente';
+      applyServerPayload(payload, false);
+      showFeedback('', 'info');
+      renderAll();
+      startPolling();
+    }).catch(function (err) {
+      stopPolling();
+      showFeedback(err.message || 'No se pudo cargar el pedido.', 'error');
+    });
+  }
+
   function init() {
     cacheElements();
     populateSampleSelect();
     syncResponsiveMounts();
-    var restored = loadFromStorage();
-    if (restored) {
-      state = restored;
-    } else {
-      state = Samples.SAMPLES[0].buildState();
-      saveToStorage();
-    }
     bindEvents();
-    renderAll();
+    bootstrapRoute();
   }
 
   document.addEventListener('DOMContentLoaded', init);
