@@ -1369,6 +1369,123 @@ body {
   justify-content: flex-end;
   gap: 8px;
   margin-top: 2px;
+  flex-wrap: wrap;
+}
+
+/* N2: Role chip, order title & share modals */
+.role-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.role-chip.is-taller {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+
+.role-chip.is-cliente {
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+}
+
+.topbar-order-title {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 240px;
+}
+
+.btn-share-order {
+  height: 32px;
+  padding: 0 11px;
+  font-size: 0.82rem;
+}
+
+.share-file-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--surface-subtle);
+  border: 1px dashed var(--border-control);
+  border-radius: 8px;
+}
+
+.share-file-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.share-file-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.share-file-name {
+  font-size: 0.8rem;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.share-link-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.share-link-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.share-link-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.share-link-input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--ink-primary);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-control);
+  border-radius: 7px;
+}
+
+.share-link-warn {
+  margin: 0;
+  font-size: 0.75rem;
+  color: #92400e;
+}
+
+.field input[readonly] {
+  background: var(--surface-subtle);
+  color: var(--ink-secondary);
+  cursor: default;
 }
 
 /* Mobile (< 960px) */
@@ -1381,16 +1498,23 @@ body {
   .topbar-sep,
   .status-pill,
   .btn-order,
-  .btn-upload span {
+  .btn-upload span,
+  .btn-share-order span {
     display: none;
   }
 
   .sample-select {
-    max-width: 165px;
+    max-width: 140px;
     font-size: 0.8rem;
   }
 
-  .btn-upload {
+  .topbar-order-title {
+    max-width: 120px;
+    font-size: 0.8rem;
+  }
+
+  .btn-upload,
+  .btn-share-order {
     width: 34px;
     padding: 0;
   }
