@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="es-PE">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ArteOK — Revisión de artes y pruebas de imprenta</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand-group">
+          <div class="brand-title-row">
+            <h1 class="brand-name">ArteOK</h1>
+            <span class="badge-beta">Beta local N1</span>
+          </div>
+          <p class="brand-sub">Revisión visual de artes y constancia de imprenta</p>
+        </div>
+
+        <div class="topbar-actions">
+          <label class="btn btn-secondary" for="imageUploadInput" tabindex="0">
+            Subir imagen
+          </label>
+          <input id="imageUploadInput" type="file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" class="sr-only">
+          <button type="button" id="btnExportJson" class="btn btn-ghost">Exportar .json</button>
+          <label class="btn btn-ghost" for="jsonImportInput" tabindex="0">
+            Importar .json
+          </label>
+          <input id="jsonImportInput" type="file" accept=".json,application/json" class="sr-only">
+          <button type="button" id="btnResetSession" class="btn btn-ghost btn-danger-text">Reiniciar</button>
+        </div>
+      </div>
+
+      <div class="n1-notice" role="note">
+        <strong>Modo beta local (N1):</strong> tus artes, pines y constancias se guardan únicamente en este navegador. Los enlaces compartibles sincronizados en vivo corresponden a la versión completa (N2).
+      </div>
+    </header>
+
+    <section class="examples-bar" aria-label="Artes de ejemplo">
+      <span class="examples-label">Probar con ejemplo:</span>
+      <div id="sampleButtons" class="examples-list"></div>
+    </section>
+
+    <div id="feedbackBanner" class="feedback-banner" role="status" aria-live="polite" hidden></div>
+
+    <main class="workspace">
+      <section class="canvas-column" aria-label="Mesa de prueba del arte">
+        <div class="panel canvas-panel">
+          <div class="canvas-toolbar">
+            <div class="version-bar" aria-label="Versiones del arte">
+              <div id="versionTabs" class="version-tabs"></div>
+              <button type="button" id="btnNewVersion" class="btn btn-small btn-ghost">+ Nueva versión</button>
+            </div>
+            <div class="canvas-status-group">
+              <span id="versionStatusBadge" class="status-pill status-review">En revisión</span>
+            </div>
+          </div>
+
+          <div id="artStage" class="art-stage">
+            <div id="artEmptyState" class="art-empty" hidden>
+              <p class="art-empty-title">Mesa de prueba vacía</p>
+              <p class="art-empty-desc">Elige uno de los 3 artes de ejemplo arriba o sube una imagen PNG, JPG o WebP (máx. 10 MB).</p>
+              <label class="btn btn-primary" for="imageUploadInput">Seleccionar imagen local</label>
+            </div>
+
+            <div id="artFrame" class="art-frame" hidden>
+              <img id="artImage" class="art-image" alt="Arte gráfico en revisión" draggable="false">
+              <div id="pinLayer" class="pin-layer" aria-label="Pines de corrección sobre el arte"></div>
+            </div>
+          </div>
+
+          <div class="canvas-footer">
+            <p id="canvasHint" class="canvas-hint">Toca o haz clic sobre cualquier punto del arte para colocar un pin numerado.</p>
+            <span id="imageMetaInfo" class="mono-meta"></span>
+          </div>
+        </div>
+      </section>
+
+      <aside class="inspector-column" aria-label="Panel de pedido, pines y aprobación">
+        <section class="panel">
+          <h2 class="panel-title">Datos del pedido</h2>
+          <div class="meta-grid">
+            <div class="field">
+              <label for="metaWorkshop">Taller / Imprenta</label>
+              <input id="metaWorkshop" type="text" maxlength="120" placeholder="Ej. Imprenta Gráfica Lima">
+            </div>
+            <div class="field">
+              <label for="metaClient">Cliente</label>
+              <input id="metaClient" type="text" maxlength="120" placeholder="Ej. Tostaduría Villa Rica">
+            </div>
+            <div class="field">
+              <label for="metaJobSku">Trabajo / SKU</label>
+              <input id="metaJobSku" type="text" maxlength="120" placeholder="Ej. ETQ-CAF-250G">
+            </div>
+            <div class="field">
+              <label for="metaFinish">Acabado / medidas (opcional)</label>
+              <input id="metaFinish" type="text" maxlength="120" placeholder="Ej. 120 × 80 mm · Couche UV">
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header-row">
+            <h2 class="panel-title">Pines de corrección</h2>
+            <div class="pin-counters" aria-label="Contadores de pines">
+              <span id="countPending" class="counter-pill counter-pending">0 pendientes</span>
+              <span id="countFixed" class="counter-pill counter-fixed">0 corregidos</span>
+            </div>
+          </div>
+
+          <div id="pinEditorBox" class="pin-editor" hidden>
+            <div class="pin-editor-header">
+              <span id="editorPinTitle" class="pin-editor-title">Pin #1</span>
+              <span id="editorPinCoords" class="mono-meta">50%, 50%</span>
+            </div>
+            <div class="pin-editor-grid">
+              <div class="field">
+                <label for="pinCategorySelect">Categoría</label>
+                <select id="pinCategorySelect"></select>
+              </div>
+              <div class="field">
+                <label for="pinStatusSelect">Estado</label>
+                <select id="pinStatusSelect">
+                  <option value="pending">Pendiente</option>
+                  <option value="fixed">Corregido</option>
+                </select>
+              </div>
+            </div>
+            <div class="field">
+              <label for="pinCommentInput">Observación</label>
+              <textarea id="pinCommentInput" rows="2" maxlength="400" placeholder="Describe qué se debe corregir o confirmar..."></textarea>
+            </div>
+            <div class="pin-editor-actions">
+              <button type="button" id="btnDeletePin" class="btn btn-small btn-danger-text">Eliminar pin</button>
+            </div>
+          </div>
+
+          <ul id="pinList" class="pin-list" aria-label="Lista de correcciones"></ul>
+          <p id="pinListEmpty" class="empty-pins-note">Aún no hay pines en esta versión. Toca la imagen para añadir el primero.</p>
+        </section>
+
+        <section class="panel approval-panel">
+          <h2 class="panel-title">Aprobación y constancia</h2>
+
+          <div id="approvalFormBox">
+            <div class="checklist-group">
+              <label class="check-row">
+                <input type="checkbox" id="chkText">
+                <span>Revisé textos y ortografía</span>
+              </label>
+              <label class="check-row">
+                <input type="checkbox" id="chkPrices">
+                <span>Revisé precios y teléfonos</span>
+              </label>
+              <label class="check-row">
+                <input type="checkbox" id="chkSpecs">
+                <span>Revisé medidas y colores referenciales</span>
+              </label>
+            </div>
+
+            <div class="field">
+              <label for="approverNameInput">Nombre de quien aprueba</label>
+              <input id="approverNameInput" type="text" maxlength="80" placeholder="Ej. Carla Mendoza">
+            </div>
+
+            <div id="pendingApproveWarning" class="warn-box" hidden>
+              <p id="pendingApproveWarningText"></p>
+              <div class="warn-actions">
+                <button type="button" id="btnConfirmApproveAnyway" class="btn btn-small btn-primary">Confirmar aprobación</button>
+                <button type="button" id="btnCancelApproveAnyway" class="btn btn-small btn-ghost">Cancelar</button>
+              </div>
+            </div>
+
+            <button type="button" id="btnApproveArt" class="btn btn-primary btn-block">
+              Aprobar arte final para impresión
+            </button>
+          </div>
+
+          <div id="approvedSummaryBox" class="approved-box" hidden>
+            <div class="approved-badge-row">
+              <span class="status-pill status-approved">Arte final aprobado</span>
+              <span id="approvedDateText" class="mono-meta"></span>
+            </div>
+            <p class="approved-meta"><strong>Aprobado por:</strong> <span id="approvedByText"></span></p>
+            <p class="approved-meta"><strong>Huella SHA-256:</strong></p>
+            <code id="approvedHashText" class="hash-code"></code>
+
+            <div class="approved-actions">
+              <button type="button" id="btnPrintCert" class="btn btn-primary btn-block">
+                Imprimir / Guardar PDF (Constancia)
+              </button>
+              <button type="button" id="btnUnlockVersion" class="btn btn-small btn-ghost">
+                Desbloquear versión
+              </button>
+            </div>
+          </div>
+
+          <div class="whatsapp-box">
+            <a id="btnWhatsApp" class="btn btn-whatsapp btn-block" href="#" target="_blank" rel="noopener noreferrer">
+              Enviar resumen por WhatsApp
+            </a>
+            <button type="button" id="btnCopyWhatsApp" class="btn btn-small btn-ghost btn-block">
+              Copiar texto para WhatsApp
+            </button>
+          </div>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Vista limpia exclusiva para impresión / Guardar como PDF -->
+  <section id="printCertificate" class="print-certificate" aria-label="Constancia de aprobación imprimible">
+    <header class="cert-header">
+      <div>
+        <p class="cert-brand">ArteOK · Constancia de Aprobación de Arte Final</p>
+        <h1 id="certJobTitle" class="cert-title">Trabajo sin código</h1>
+      </div>
+      <div class="cert-stamp" id="certStamp">APROBADO</div>
+    </header>
+
+    <div class="cert-meta-grid">
+      <div><strong>Taller / Imprenta:</strong> <span id="certWorkshop"></span></div>
+      <div><strong>Cliente:</strong> <span id="certClient"></span></div>
+      <div><strong>Versión:</strong> <span id="certVersion"></span></div>
+      <div><strong>Acabado / medidas:</strong> <span id="certFinish"></span></div>
+      <div><strong>Aprobado por:</strong> <span id="certApprover"></span></div>
+      <div><strong>Fecha y hora:</strong> <span id="certDate"></span></div>
+    </div>
+
+    <div class="cert-hash-box">
+      <strong>Huella de verificación SHA-256:</strong>
+      <code id="certHash"></code>
+    </div>
+
+    <div class="cert-art-preview">
+      <img id="certImage" alt="Miniatura del arte aprobado">
+    </div>
+
+    <div class="cert-pins-section">
+      <h2>Registro de observaciones en esta versión</h2>
+      <ul id="certPinList" class="cert-pin-list"></ul>
+    </div>
+
+    <footer class="cert-footer">
+      Constancia comercial generada localmente con ArteOK (beta N1). Verifica que la huella SHA-256 coincida con el resumen enviado por WhatsApp.
+    </footer>
+  </section>
+
+  <script defer src="engine.js"></script>
+  <script defer src="samples.js"></script>
+  <script defer src="app.js"></script>
+</body>
+</html>
