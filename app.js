@@ -3,18 +3,27 @@
 
   var Engine = window.ArteOKEngine;
   var Samples = window.ArteOKSamples;
-  var STORAGE_KEY = 'arteok_n1_session_v1';
+  var STORAGE_KEY = 'arteok_n1_session_v2';
+  var ZOOM_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
   var state = null;
+  var zoomScale = null; // null = Ajustar al lienzo
+  var showBleedGuide = false;
   var els = {};
 
   function cacheElements() {
-    els.sampleButtons = document.getElementById('sampleButtons');
+    els.sampleSelect = document.getElementById('sampleSelect');
     els.feedbackBanner = document.getElementById('feedbackBanner');
     els.imageUploadInput = document.getElementById('imageUploadInput');
     els.jsonImportInput = document.getElementById('jsonImportInput');
     els.btnExportJson = document.getElementById('btnExportJson');
     els.btnResetSession = document.getElementById('btnResetSession');
+    els.btnMoreMenu = document.getElementById('btnMoreMenu');
+    els.moreMenuDropdown = document.getElementById('moreMenuDropdown');
+
+    els.workbench = document.querySelector('.workbench');
+    els.mobileTabs = document.querySelectorAll('.mobile-tab');
+    els.mobileTabPinCount = document.getElementById('mobileTabPinCount');
 
     els.versionTabs = document.getElementById('versionTabs');
     els.btnNewVersion = document.getElementById('btnNewVersion');
@@ -22,10 +31,21 @@
     els.artEmptyState = document.getElementById('artEmptyState');
     els.artFrame = document.getElementById('artFrame');
     els.artImage = document.getElementById('artImage');
+    els.bleedGuideLayer = document.getElementById('bleedGuideLayer');
     els.pinLayer = document.getElementById('pinLayer');
     els.canvasHint = document.getElementById('canvasHint');
     els.imageMetaInfo = document.getElementById('imageMetaInfo');
 
+    els.btnZoomOut = document.getElementById('btnZoomOut');
+    els.btnZoomIn = document.getElementById('btnZoomIn');
+    els.btnZoomFit = document.getElementById('btnZoomFit');
+    els.zoomLabel = document.getElementById('zoomLabel');
+    els.btnToggleBleed = document.getElementById('btnToggleBleed');
+
+    els.orderSummarySku = document.getElementById('orderSummarySku');
+    els.orderSummarySub = document.getElementById('orderSummarySub');
+    els.btnToggleMeta = document.getElementById('btnToggleMeta');
+    els.metaFormDrawer = document.getElementById('metaFormDrawer');
     els.metaWorkshop = document.getElementById('metaWorkshop');
     els.metaClient = document.getElementById('metaClient');
     els.metaJobSku = document.getElementById('metaJobSku');
@@ -36,24 +56,16 @@
     els.pinEditorBox = document.getElementById('pinEditorBox');
     els.editorPinTitle = document.getElementById('editorPinTitle');
     els.editorPinCoords = document.getElementById('editorPinCoords');
+    els.btnPinPending = document.getElementById('btnPinPending');
+    els.btnPinFixed = document.getElementById('btnPinFixed');
     els.pinCategorySelect = document.getElementById('pinCategorySelect');
-    els.pinStatusSelect = document.getElementById('pinStatusSelect');
     els.pinCommentInput = document.getElementById('pinCommentInput');
     els.btnDeletePin = document.getElementById('btnDeletePin');
     els.pinList = document.getElementById('pinList');
     els.pinListEmpty = document.getElementById('pinListEmpty');
 
-    els.approvalFormBox = document.getElementById('approvalFormBox');
-    els.chkText = document.getElementById('chkText');
-    els.chkPrices = document.getElementById('chkPrices');
-    els.chkSpecs = document.getElementById('chkSpecs');
-    els.approverNameInput = document.getElementById('approverNameInput');
-    els.pendingApproveWarning = document.getElementById('pendingApproveWarning');
-    els.pendingApproveWarningText = document.getElementById('pendingApproveWarningText');
-    els.btnConfirmApproveAnyway = document.getElementById('btnConfirmApproveAnyway');
-    els.btnCancelApproveAnyway = document.getElementById('btnCancelApproveAnyway');
-    els.btnApproveArt = document.getElementById('btnApproveArt');
-
+    els.dockUnapprovedBox = document.getElementById('dockUnapprovedBox');
+    els.btnOpenApproveModal = document.getElementById('btnOpenApproveModal');
     els.approvedSummaryBox = document.getElementById('approvedSummaryBox');
     els.approvedDateText = document.getElementById('approvedDateText');
     els.approvedByText = document.getElementById('approvedByText');
@@ -63,6 +75,20 @@
 
     els.btnWhatsApp = document.getElementById('btnWhatsApp');
     els.btnCopyWhatsApp = document.getElementById('btnCopyWhatsApp');
+
+    els.approvalModal = document.getElementById('approvalModal');
+    els.btnCloseApproveModal = document.getElementById('btnCloseApproveModal');
+    els.btnCancelApproveModal = document.getElementById('btnCancelApproveModal');
+    els.chkText = document.getElementById('chkText');
+    els.chkPrices = document.getElementById('chkPrices');
+    els.chkSpecs = document.getElementById('chkSpecs');
+    els.approverNameInput = document.getElementById('approverNameInput');
+    els.pendingApproveWarning = document.getElementById('pendingApproveWarning');
+    els.pendingApproveWarningText = document.getElementById('pendingApproveWarningText');
+    els.btnConfirmApproveAnyway = document.getElementById('btnConfirmApproveAnyway');
+    els.btnCancelApproveAnyway = document.getElementById('btnCancelApproveAnyway');
+    els.modalFeedback = document.getElementById('modalFeedback');
+    els.btnApproveArt = document.getElementById('btnApproveArt');
 
     els.certJobTitle = document.getElementById('certJobTitle');
     els.certWorkshop = document.getElementById('certWorkshop');
@@ -90,9 +116,7 @@
   function saveToStorage() {
     try {
       localStorage.setItem(STORAGE_KEY, Engine.exportProjectJson(state));
-    } catch (_) {
-      // Ignore quota errors on large local images; session still works in memory
-    }
+    } catch (_) {}
   }
 
   function loadFromStorage() {
@@ -116,30 +140,32 @@
     });
   }
 
-  function renderSampleButtons() {
-    els.sampleButtons.textContent = '';
+  function populateSampleSelect() {
+    els.sampleSelect.textContent = '';
+    var customOpt = document.createElement('option');
+    customOpt.value = '';
+    customOpt.textContent = 'Arte propio / personalizado';
+    els.sampleSelect.appendChild(customOpt);
+
     Samples.SAMPLES.forEach(function (sample) {
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'btn btn-small' + (state.activeSampleId === sample.id ? ' btn-sample-active' : '');
-      btn.textContent = sample.buttonLabel;
-      btn.title = sample.description;
-      btn.setAttribute('data-sample-id', sample.id);
-      btn.addEventListener('click', function () {
-        state = sample.buildState();
-        els.chkText.checked = false;
-        els.chkPrices.checked = false;
-        els.chkSpecs.checked = false;
-        els.pendingApproveWarning.hidden = true;
-        saveToStorage();
-        showFeedback('Ejemplo cargado: ' + sample.buttonLabel + '.', 'info');
-        renderAll();
-      });
-      els.sampleButtons.appendChild(btn);
+      var opt = document.createElement('option');
+      opt.value = sample.id;
+      opt.textContent = sample.buttonLabel;
+      els.sampleSelect.appendChild(opt);
     });
   }
 
+  function renderSampleSelect() {
+    els.sampleSelect.value = state.activeSampleId || '';
+  }
+
   function renderMeta() {
+    var sku = state.meta.jobSku || 'Trabajo sin código';
+    var client = state.meta.client || 'Cliente por definir';
+    var workshop = state.meta.workshop || 'Taller gráfico';
+    els.orderSummarySku.textContent = sku;
+    els.orderSummarySub.textContent = client + ' · ' + workshop;
+
     els.metaWorkshop.value = state.meta.workshop || '';
     els.metaClient.value = state.meta.client || '';
     els.metaJobSku.value = state.meta.jobSku || '';
@@ -158,7 +184,6 @@
       btn.setAttribute('data-version-id', vid);
       btn.addEventListener('click', function () {
         state = Engine.switchVersion(state, vid);
-        els.pendingApproveWarning.hidden = true;
         saveToStorage();
         renderAll();
       });
@@ -166,22 +191,37 @@
     });
   }
 
+  function applyZoom() {
+    if (zoomScale === null) {
+      els.artFrame.classList.remove('is-zoomed');
+      els.artImage.style.width = '';
+      els.zoomLabel.textContent = 'Auto';
+    } else {
+      var baseW = els.artImage.naturalWidth || 800;
+      els.artFrame.classList.add('is-zoomed');
+      els.artImage.style.width = Math.round(baseW * zoomScale) + 'px';
+      els.zoomLabel.textContent = Math.round(zoomScale * 100) + ' %';
+    }
+  }
+
   function renderCanvas() {
     var ver = Engine.getActiveVersion(state);
     var hasImage = Boolean(ver && ver.imageDataUrl);
     var isApproved = Boolean(ver && ver.approved);
 
-    els.versionStatusBadge.textContent = isApproved ? 'Aprobado y bloqueado' : 'En revisión';
+    els.versionStatusBadge.textContent = isApproved ? 'Aprobado' : 'En revisión';
     els.versionStatusBadge.className = 'status-pill ' + (isApproved ? 'status-approved' : 'status-review');
 
     els.artEmptyState.hidden = hasImage;
     els.artFrame.hidden = !hasImage;
-    els.artFrame.className = 'art-frame' + (isApproved ? ' is-locked' : '');
+    els.artFrame.classList.toggle('is-locked', isApproved);
+    els.bleedGuideLayer.hidden = !showBleedGuide;
+    els.btnToggleBleed.setAttribute('aria-pressed', showBleedGuide ? 'true' : 'false');
 
     if (!hasImage) {
       els.artImage.removeAttribute('src');
       els.pinLayer.textContent = '';
-      els.canvasHint.textContent = 'Selecciona un ejemplo o sube una imagen PNG, JPG o WebP.';
+      els.canvasHint.textContent = 'Elige un ejemplo o sube una imagen PNG, JPG o WebP.';
       els.imageMetaInfo.textContent = '';
       return;
     }
@@ -189,10 +229,11 @@
     if (els.artImage.getAttribute('src') !== ver.imageDataUrl) {
       els.artImage.setAttribute('src', ver.imageDataUrl);
     }
+    applyZoom();
     els.imageMetaInfo.textContent = ver.imageName ? ver.imageName : 'Imagen local';
     els.canvasHint.textContent = isApproved
-      ? 'Versión aprobada y bloqueada contra ediciones accidentales.'
-      : 'Toca o haz clic sobre el arte para colocar un pin numerado.';
+      ? 'Versión aprobada y bloqueada contra ediciones.'
+      : 'Haz clic sobre cualquier punto del arte para colocar un pin.';
 
     els.pinLayer.textContent = '';
     ver.pins.forEach(function (pin) {
@@ -203,7 +244,11 @@
         (pin.id === state.selectedPinId ? ' is-selected' : '');
       pinBtn.style.left = pin.xPct + '%';
       pinBtn.style.top = pin.yPct + '%';
-      pinBtn.textContent = String(pin.number);
+
+      var numSpan = document.createElement('span');
+      numSpan.textContent = String(pin.number);
+      pinBtn.appendChild(numSpan);
+
       pinBtn.setAttribute('aria-label', 'Pin #' + pin.number + ': ' + (pin.comment || pin.category));
       pinBtn.setAttribute('data-pin-id', pin.id);
       pinBtn.addEventListener('click', function (ev) {
@@ -221,11 +266,7 @@
     var nodes = els.pinLayer.querySelectorAll('.art-pin');
     for (var i = 0; i < nodes.length; i++) {
       var id = nodes[i].getAttribute('data-pin-id');
-      if (id === state.selectedPinId) {
-        nodes[i].classList.add('is-selected');
-      } else {
-        nodes[i].classList.remove('is-selected');
-      }
+      nodes[i].classList.toggle('is-selected', id === state.selectedPinId);
     }
   }
 
@@ -234,6 +275,7 @@
     var counts = Engine.getPinCounts(ver);
     els.countPending.textContent = counts.pending + (counts.pending === 1 ? ' pendiente' : ' pendientes');
     els.countFixed.textContent = counts.fixed + (counts.fixed === 1 ? ' corregido' : ' corregidos');
+    els.mobileTabPinCount.textContent = String(counts.total);
 
     var selectedPin = null;
     if (ver && state.selectedPinId) {
@@ -250,13 +292,16 @@
       els.editorPinTitle.textContent = 'Pin #' + selectedPin.number;
       els.editorPinCoords.textContent = selectedPin.xPct + '%, ' + selectedPin.yPct + '%';
       els.pinCategorySelect.value = selectedPin.category;
-      els.pinStatusSelect.value = selectedPin.status;
       els.pinCommentInput.value = selectedPin.comment || '';
+
+      els.btnPinPending.classList.toggle('is-active', selectedPin.status === 'pending');
+      els.btnPinFixed.classList.toggle('is-active', selectedPin.status === 'fixed');
 
       var locked = Boolean(ver.approved);
       els.pinCategorySelect.disabled = locked;
-      els.pinStatusSelect.disabled = locked;
       els.pinCommentInput.disabled = locked;
+      els.btnPinPending.disabled = locked;
+      els.btnPinFixed.disabled = locked;
       els.btnDeletePin.disabled = locked;
     } else {
       els.pinEditorBox.hidden = true;
@@ -321,12 +366,14 @@
   function renderApprovalAndOutputs() {
     var ver = Engine.getActiveVersion(state);
     var isApproved = Boolean(ver && ver.approved && ver.approval);
+    var hasImage = Boolean(ver && ver.imageDataUrl);
 
-    els.approvalFormBox.hidden = isApproved;
+    els.dockUnapprovedBox.hidden = isApproved;
     els.approvedSummaryBox.hidden = !isApproved;
+    els.btnOpenApproveModal.disabled = !hasImage;
 
     if (isApproved) {
-      els.approvedByText.textContent = ver.approval.approverName;
+      els.approvedByText.textContent = 'Aprobado por ' + ver.approval.approverName;
       els.approvedDateText.textContent = Engine.formatLocalDate(ver.approval.approvedAtIso);
       els.approvedHashText.textContent = ver.approval.sha256;
       populatePrintCertificate(ver);
@@ -364,12 +411,30 @@
   }
 
   function renderAll() {
-    renderSampleButtons();
+    renderSampleSelect();
     renderMeta();
     renderVersionTabs();
     renderCanvas();
     renderPins();
     renderApprovalAndOutputs();
+  }
+
+  function openApprovalModal() {
+    var ver = Engine.getActiveVersion(state);
+    if (!ver || !ver.imageDataUrl) {
+      showFeedback('Carga o selecciona un arte antes de aprobar.', 'error');
+      return;
+    }
+    els.modalFeedback.hidden = true;
+    els.pendingApproveWarning.hidden = true;
+    els.approvalModal.hidden = false;
+    els.chkText.focus();
+  }
+
+  function closeApprovalModal() {
+    els.approvalModal.hidden = true;
+    els.modalFeedback.hidden = true;
+    els.pendingApproveWarning.hidden = true;
   }
 
   function getChecklistValues() {
@@ -385,22 +450,113 @@
     var approver = els.approverNameInput.value;
     var res = Engine.approveVersion(state, checklist, approver);
     if (res.error) {
-      showFeedback(res.error, 'error');
+      els.modalFeedback.textContent = res.error;
+      els.modalFeedback.hidden = false;
       return;
     }
     state = res.state;
-    els.pendingApproveWarning.hidden = true;
     saveToStorage();
+    closeApprovalModal();
     showFeedback('Versión aprobada y bloqueada. Constancia con huella SHA-256 lista.', 'success');
     renderAll();
   }
 
+  function setMoreMenuOpen(open) {
+    els.moreMenuDropdown.hidden = !open;
+    els.btnMoreMenu.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
   function bindEvents() {
+    // Sample dropdown
+    els.sampleSelect.addEventListener('change', function () {
+      var id = els.sampleSelect.value;
+      if (!id) return;
+      var sample = Samples.getSampleById(id);
+      if (!sample) return;
+      state = sample.buildState();
+      zoomScale = null;
+      els.chkText.checked = false;
+      els.chkPrices.checked = false;
+      els.chkSpecs.checked = false;
+      saveToStorage();
+      showFeedback('Arte cargado: ' + sample.buttonLabel + '.', 'info');
+      renderAll();
+    });
+
+    // Overflow menu
+    els.btnMoreMenu.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      setMoreMenuOpen(els.moreMenuDropdown.hidden);
+    });
+
+    document.addEventListener('click', function (ev) {
+      if (!els.moreMenuDropdown.hidden && !els.moreMenuDropdown.contains(ev.target)) {
+        setMoreMenuOpen(false);
+      }
+    });
+
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape') {
+        setMoreMenuOpen(false);
+        if (!els.approvalModal.hidden) closeApprovalModal();
+      }
+    });
+
+    // Mobile tabs
+    for (var i = 0; i < els.mobileTabs.length; i++) {
+      els.mobileTabs[i].addEventListener('click', function (ev) {
+        var tab = ev.currentTarget.getAttribute('data-mobile-tab');
+        els.workbench.setAttribute('data-active-mobile-tab', tab);
+        for (var j = 0; j < els.mobileTabs.length; j++) {
+          els.mobileTabs[j].classList.toggle('is-active', els.mobileTabs[j] === ev.currentTarget);
+        }
+      });
+    }
+
+    // Zoom controls
+    els.btnZoomIn.addEventListener('click', function () {
+      var current = zoomScale === null ? 1 : zoomScale;
+      var next = ZOOM_STEPS[ZOOM_STEPS.length - 1];
+      for (var k = 0; k < ZOOM_STEPS.length; k++) {
+        if (ZOOM_STEPS[k] > current + 0.01) {
+          next = ZOOM_STEPS[k];
+          break;
+        }
+      }
+      zoomScale = next;
+      applyZoom();
+    });
+
+    els.btnZoomOut.addEventListener('click', function () {
+      var current = zoomScale === null ? 1 : zoomScale;
+      var next = ZOOM_STEPS[0];
+      for (var k = ZOOM_STEPS.length - 1; k >= 0; k--) {
+        if (ZOOM_STEPS[k] < current - 0.01) {
+          next = ZOOM_STEPS[k];
+          break;
+        }
+      }
+      zoomScale = next;
+      applyZoom();
+    });
+
+    els.btnZoomFit.addEventListener('click', function () {
+      zoomScale = null;
+      applyZoom();
+    });
+
+    els.btnToggleBleed.addEventListener('click', function () {
+      showBleedGuide = !showBleedGuide;
+      els.bleedGuideLayer.hidden = !showBleedGuide;
+      els.btnToggleBleed.setAttribute('aria-pressed', showBleedGuide ? 'true' : 'false');
+    });
+
+    // Place pin on image
     els.artImage.addEventListener('click', function (ev) {
       var ver = Engine.getActiveVersion(state);
       if (!ver || !ver.imageDataUrl) return;
       if (ver.approved) {
-        showFeedback('Esta versión ya está aprobada y bloqueada. Crea una nueva versión para agregar pines.', 'info');
+        showFeedback('Esta versión ya está aprobada y bloqueada. Crea una nueva versión para añadir pines.', 'info');
         return;
       }
       var rect = els.artImage.getBoundingClientRect();
@@ -422,7 +578,21 @@
       renderCanvas();
       renderPins();
       renderApprovalAndOutputs();
+      if (window.innerWidth < 960) {
+        els.workbench.setAttribute('data-active-mobile-tab', 'pins');
+        for (var j = 0; j < els.mobileTabs.length; j++) {
+          els.mobileTabs[j].classList.toggle('is-active', els.mobileTabs[j].getAttribute('data-mobile-tab') === 'pins');
+        }
+      }
       els.pinCommentInput.focus();
+    });
+
+    // Order metadata toggle
+    els.btnToggleMeta.addEventListener('click', function () {
+      var isHidden = els.metaFormDrawer.hidden;
+      els.metaFormDrawer.hidden = !isHidden;
+      els.btnToggleMeta.setAttribute('aria-expanded', isHidden ? 'true' : 'false');
+      els.btnToggleMeta.textContent = isHidden ? 'Ocultar datos' : 'Editar datos';
     });
 
     [
@@ -434,33 +604,41 @@
       item.el.addEventListener('input', function () {
         state.meta[item.key] = Engine.sanitizeText(item.el.value, 120);
         saveToStorage();
+        renderMeta();
         renderApprovalAndOutputs();
       });
     });
 
-    els.pinCategorySelect.addEventListener('change', function () {
+    // Pin editor controls
+    els.btnPinPending.addEventListener('click', function () {
       if (!state.selectedPinId) return;
-      var res = Engine.updatePin(state, state.selectedPinId, { category: els.pinCategorySelect.value });
-      state = res.state;
-      saveToStorage();
-      renderPins();
-      renderApprovalAndOutputs();
-    });
-
-    els.pinStatusSelect.addEventListener('change', function () {
-      if (!state.selectedPinId) return;
-      var res = Engine.updatePin(state, state.selectedPinId, { status: els.pinStatusSelect.value });
-      state = res.state;
+      state = Engine.updatePin(state, state.selectedPinId, { status: 'pending' }).state;
       saveToStorage();
       renderCanvas();
       renderPins();
       renderApprovalAndOutputs();
     });
 
+    els.btnPinFixed.addEventListener('click', function () {
+      if (!state.selectedPinId) return;
+      state = Engine.updatePin(state, state.selectedPinId, { status: 'fixed' }).state;
+      saveToStorage();
+      renderCanvas();
+      renderPins();
+      renderApprovalAndOutputs();
+    });
+
+    els.pinCategorySelect.addEventListener('change', function () {
+      if (!state.selectedPinId) return;
+      state = Engine.updatePin(state, state.selectedPinId, { category: els.pinCategorySelect.value }).state;
+      saveToStorage();
+      renderPins();
+      renderApprovalAndOutputs();
+    });
+
     els.pinCommentInput.addEventListener('input', function () {
       if (!state.selectedPinId) return;
-      var res = Engine.updatePin(state, state.selectedPinId, { comment: els.pinCommentInput.value });
-      state = res.state;
+      state = Engine.updatePin(state, state.selectedPinId, { comment: els.pinCommentInput.value }).state;
       saveToStorage();
       var activeItem = els.pinList.querySelector('[data-list-pin-id="' + state.selectedPinId + '"] .pin-item-comment');
       if (activeItem) {
@@ -481,17 +659,18 @@
       renderAll();
     });
 
+    // Versions
     els.btnNewVersion.addEventListener('click', function () {
       state = Engine.createNewVersion(state);
       els.chkText.checked = false;
       els.chkPrices.checked = false;
       els.chkSpecs.checked = false;
-      els.pendingApproveWarning.hidden = true;
       saveToStorage();
       showFeedback('Se creó la versión ' + state.activeVersionId + '.', 'info');
       renderAll();
     });
 
+    // Upload image
     els.imageUploadInput.addEventListener('change', function () {
       var file = els.imageUploadInput.files && els.imageUploadInput.files[0];
       els.imageUploadInput.value = '';
@@ -514,8 +693,9 @@
         active.imageName = file.name;
         active.imageDataUrl = String(reader.result || '');
         state.activeSampleId = null;
+        zoomScale = null;
         saveToStorage();
-        showFeedback('Imagen "' + file.name + '" cargada en ' + active.label + '.', 'success');
+        showFeedback('Arte "' + file.name + '" cargado en ' + active.label + '.', 'success');
         renderAll();
       };
       reader.onerror = function () {
@@ -524,17 +704,24 @@
       reader.readAsDataURL(file);
     });
 
+    // Approval modal flow
+    els.btnOpenApproveModal.addEventListener('click', openApprovalModal);
+    els.btnCloseApproveModal.addEventListener('click', closeApprovalModal);
+    els.btnCancelApproveModal.addEventListener('click', closeApprovalModal);
+
     els.btnApproveArt.addEventListener('click', function () {
       var check = Engine.canApproveVersion(state, getChecklistValues(), els.approverNameInput.value);
       if (!check.ok) {
-        showFeedback(check.reason, 'error');
+        els.modalFeedback.textContent = check.reason;
+        els.modalFeedback.hidden = false;
         return;
       }
+      els.modalFeedback.hidden = true;
       var ver = Engine.getActiveVersion(state);
       var counts = Engine.getPinCounts(ver);
       if (counts.pending > 0) {
         els.pendingApproveWarningText.textContent =
-          'Atención: aún quedan ' + counts.pending + ' pin(es) en estado Pendiente. ¿Confirmas aprobar ' + ver.label + ' de todas formas?';
+          'Aún quedan ' + counts.pending + ' pin(es) en estado Pendiente. ¿Confirmas aprobar ' + ver.label + ' de todas formas?';
         els.pendingApproveWarning.hidden = false;
         return;
       }
@@ -567,14 +754,16 @@
         navigator.clipboard.writeText(txt).then(function () {
           showFeedback('Resumen copiado al portapapeles para pegar en WhatsApp.', 'success');
         }, function () {
-          showFeedback('Usa el botón verde "Enviar resumen por WhatsApp" para abrirlo directamente.', 'info');
+          showFeedback('Usa el botón verde "Enviar por WhatsApp" para abrirlo directamente.', 'info');
         });
       } else {
-        showFeedback('Usa el botón verde "Enviar resumen por WhatsApp" para abrirlo directamente.', 'info');
+        showFeedback('Usa el botón verde "Enviar por WhatsApp" para abrirlo directamente.', 'info');
       }
     });
 
+    // Export / Import / Reset
     els.btnExportJson.addEventListener('click', function () {
+      setMoreMenuOpen(false);
       var json = Engine.exportProjectJson(state);
       var blob = new Blob([json], { type: 'application/json' });
       var url = URL.createObjectURL(blob);
@@ -586,10 +775,11 @@
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-      showFeedback('Sesión exportada en archivo .json.', 'success');
+      showFeedback('Respaldo de sesión descargado en .json.', 'success');
     });
 
     els.jsonImportInput.addEventListener('change', function () {
+      setMoreMenuOpen(false);
       var file = els.jsonImportInput.files && els.jsonImportInput.files[0];
       els.jsonImportInput.value = '';
       if (!file) return;
@@ -601,24 +791,26 @@
           return;
         }
         state = res.state;
+        zoomScale = null;
         saveToStorage();
-        showFeedback('Sesión importada correctamente.', 'success');
+        showFeedback('Respaldo cargado correctamente.', 'success');
         renderAll();
       };
       reader.readAsText(file);
     });
 
     els.btnResetSession.addEventListener('click', function () {
+      setMoreMenuOpen(false);
       try {
         localStorage.removeItem(STORAGE_KEY);
       } catch (_) {}
       state = Engine.createInitialState();
+      zoomScale = null;
       els.chkText.checked = false;
       els.chkPrices.checked = false;
       els.chkSpecs.checked = false;
       els.approverNameInput.value = '';
-      els.pendingApproveWarning.hidden = true;
-      showFeedback('Sesión limpiada. Elige un ejemplo o sube un arte nuevo.', 'info');
+      showFeedback('Mesa reiniciada. Elige un ejemplo o sube un arte nuevo.', 'info');
       renderAll();
     });
   }
@@ -626,6 +818,7 @@
   function init() {
     cacheElements();
     populateCategories();
+    populateSampleSelect();
     var restored = loadFromStorage();
     if (restored) {
       state = restored;
